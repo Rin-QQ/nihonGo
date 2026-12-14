@@ -32,7 +32,8 @@ function manage(action, data, user) {
         data.note.length <= 300,
       "教材格式錯誤",
     );
-    (db.notes ??= {})[data.index] = data.note;
+    if (db.notes == null) db.notes = {};
+    db.notes[data.index] = data.note;
   }
   if (action === "adminBoss") {
     const { level, index, row } = data;
@@ -51,7 +52,8 @@ function manage(action, data, user) {
         new Set(row.slice(1, 5).map((v) => v.trim())).size === 4,
       "題目格式錯誤",
     );
-    (db.bossOverrides ??= {})[level + "-" + index] = row.map((v) => v.trim());
+    if (db.bossOverrides == null) db.bossOverrides = {};
+    db.bossOverrides[level + "-" + index] = row.map((v) => v.trim());
   }
   if (action === "adminImport") {
     assert(

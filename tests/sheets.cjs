@@ -164,6 +164,19 @@ const victory = post("answer", batch);
 assert.equal(victory.coins, round.coins + 100);
 assert.ok(post("answer", batch).error);
 assert.equal(post("state").coins, victory.coins);
+const retry = post("start");
+const sample = run(`[db.users.legacy.battle.q,...db.users.legacy.battle.queue]
+  .map(q=>({id:q.id,answer:q.answer,other:q.options.find(o=>o!==q.answer)}))`);
+const missed = {id:sample[0].id, answer:sample[0].other};
+assert.ok(post("answer", {...sample[1],prior:[missed]}).error);
+const mixed = post("answer", {...sample[1],prior:[{...missed,reviewed:true}]});
+assert.equal(mixed.battle.hp, retry.battle.hp - 20);
+assert.equal(mixed.battle.streak, 1);
+const review = post("answer", {id:sample[2].id,answer:sample[2].other});
+assert.equal(review.checked.answer, sample[2].answer);
+assert.ok(post("answer", {...sample[3],resumeId:"expired"}).error);
+assert.equal(post("answer", {...sample[3],resumeId:sample[2].id}).battle.streak, 1);
+console.log("PASS mixed answer replay and validated review continuation");
 assert.deepEqual(
   JSON.stringify([sheets.V33_PlayerAuth, sheets.V33_Layouts]),
   protectedRows,

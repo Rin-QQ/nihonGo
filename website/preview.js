@@ -1,6 +1,56 @@
 ﻿// 暫存本次對話與連續答題。只預覽已下載的教材，不發放任何獎勵。
 const pendingLessons = [];
 const pendingAnswers = [];
+let resumeId = "";
+const checkedAnswers = new Map();
+let lessonPairs, lessonSource;
+
+function answerKey(q) {
+  return JSON.stringify([
+    S.name,
+    S.battle?.level,
+    q.text,
+    [...q.options].sort(),
+  ]);
+}
+
+// 只在此分頁暫存已由伺服器批改的題目，最多 128 筆。
+function rememberChecked(q, checked) {
+  if (!q || checked?.id !== q.id || !q.options.includes(checked.answer)) return;
+  checkedAnswers.set(answerKey(q), checked);
+  if (checkedAnswers.size > 128)
+    checkedAnswers.delete(checkedAnswers.keys().next().value);
+}
+
+function cachedSolution(battle) {
+  const q = battle.preview?.[0];
+  if (!q || q.id !== battle.q.id) return null;
+  if (lessonSource !== S.lessons) {
+    lessonSource = S.lessons;
+    lessonPairs = new Map(S.lessons.flatMap((l) => l.pairs));
+  }
+  // 舊後端只會預載已核對過的教材題。
+  const word = battle.batchReview
+    ? q.lessonWord
+    : /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(q.text)?.[1];
+  if (word && lessonPairs.has(word))
+    return { answer: lessonPairs.get(word), explanation: q.explanation };
+  return checkedAnswers.get(answerKey(q));
+}
+
+function previewNextQuestion() {
+  const v = S.battle;
+  if (!v?.review || !v.batchReview || !v.preview?.[1]) return false;
+  const last = pendingAnswers.at(-1);
+  if (last?.id === v.q.id) last.reviewed = true;
+  else resumeId = v.q.id;
+  v.preview.shift();
+  v.q = v.preview[0];
+  v.review = null;
+  feedback = wrongFeedback = "";
+  refreshDialogue();
+  return true;
+}
 
 function pendingLessonIndex() {
   return S.lessonPlan?.[pendingLessons.length] ?? S.nextLesson;
@@ -24,19 +74,35 @@ function previewLesson(data) {
 
 function previewAnswer(data) {
   const battle = S.battle;
+  if (resumeId) data.resumeId = resumeId;
   if (pendingAnswers.length) data.prior = pendingAnswers.slice();
-  if (!battle?.preview?.length || battle.review || data.id !== battle.q.id)
+  if (
+    !battle ||
+    battle.review ||
+    data.id !== battle.q.id ||
+    !battle.preview?.[1]
+  )
     return false;
-  const next = battle.preview[pendingAnswers.length + 1];
-  const key = /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(battle.q.text)?.[1];
-  const answer = S.lessons
-    .flatMap((l) => l.pairs)
-    .find(([word]) => word === key)?.[1];
+  const solution = cachedSolution(battle);
+  if (!solution) return false;
+  if (solution.answer !== data.answer) {
+    if (!battle.batchReview) return false;
+    pendingAnswers.push({ id: data.id, answer: data.answer });
+    battle.streak = 0;
+    battle.review =
+      "正確答案：" +
+      solution.answer +
+      (solution.explanation ? "。解析：" + solution.explanation : "");
+    refreshDialogue();
+    return true;
+  }
   const streak = battle.streak + 1;
   const rate = streak >= 5 ? S.rules.five : streak >= 3 ? S.rules.triple : 100;
   const hp = battle.hp - S.rules.damage * (rate / 100);
-  // 答錯、題組用完或可能獲勝時，先讓伺服器核對整組再顯示結果。
-  if (!next || answer !== data.answer || hp <= 0) return false;
+  // 擊殺必須由後端確認，預覽階段絕不發錢。
+  if (hp <= 0) return false;
+  battle.preview.shift();
+  const next = battle.preview[0];
   pendingAnswers.push({ id: data.id, answer: data.answer });
   Object.assign(battle, { hp, streak, q: next });
   feedback = "答對！";
@@ -77,6 +143,8 @@ function refreshDialogue() {
 
 function clearPreviews() {
   pendingLessons.length = pendingAnswers.length = 0;
+  resumeId = "";
+  checkedAnswers.clear();
 }
 
 // 中途使用道具或切換至其他交易時，先保存已操作的部分。
@@ -91,17 +159,28 @@ async function flushPreviews(action) {
       saveRoute();
     }
   }
-  if (pendingAnswers.length && action !== "answer" && action !== "flee") {
+  if (action === "answer" || action === "flee") return;
+  if (pendingAnswers.length) {
     S = await api("answer", {
       ...pendingAnswers.at(-1),
       prior: pendingAnswers.slice(0, -1),
+      resumeId,
     });
     pendingAnswers.length = 0;
+    resumeId = "";
+  } else if (resumeId) {
+    S = await api("nextQuestion", { id: resumeId });
+    resumeId = "";
   }
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (pendingLessons.length || pendingAnswers.length) {
+  if (
+    pendingLessons.length ||
+    pendingAnswers.length ||
+    resumeId ||
+    savingLesson
+  ) {
     event.preventDefault();
     event.returnValue = "";
   }

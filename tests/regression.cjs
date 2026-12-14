@@ -1,6 +1,15 @@
 const assert = require("node:assert/strict"),
   vm = require("node:vm"),
   crypto = require("node:crypto");
+// 模擬舊語法再次出現，必須在寫入部署檔前失敗。
+for (const operator of ["??=", "||=", "&&="]) {
+  assert.throws(() => vm.runInNewContext(require("node:fs").readFileSync("build.cjs", "utf8"), {
+    require: name => name === "node:fs" ? {
+      readFileSync: path => path.endsWith("Management.gs") ? "db.notes " + operator + " {};" : "",
+    } : require(name),
+  }), /Apps Script 不相容的邏輯賦值/);
+}
+console.log("PASS Apps Script logical assignment guard");
 const ctx = vm.createContext({
   assertTest: assert,
   Utilities: {

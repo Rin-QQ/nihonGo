@@ -1,3 +1,6 @@
+## Apps Script 相容性與答題快取 · 2026-12-14
+依玩家截圖修復 Apps Script 舊合併檔 2061、2080 行邏輯賦值，持續採保守 V8 語法。只改既有模組。使用者自行 push 到 main 且 website 改變即由 Actions 發布 Pages，Apps Script 仍須另確認。
+
 ## 對話、戰鬥與管理員測試 · 2026-12-14
 依使用者最新要求，局部開發、不產 ZIP。村民、打怪、SSB 與管理員解鎖已在本機修改，見 docs/ACCEPTANCE.md 和 docs/PERFORMANCE.md。未發布。後續逐項追蹤，遵守 AGENTS.md 七項回報。
 

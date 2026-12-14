@@ -95,29 +95,37 @@ const E = esc;
 async function api(a, b = {}) {
   return cloudApi(a, b);
 }
+let savingLesson = false;
 async function act(a, b = {}) {
   if (!S || !window.gameVerified) {
     $("#notice").textContent = "正在確認雲端資料，請稍候";
     return;
   }
-  if (busy) {
-    $("#notice").textContent = "正在處理，請稍候";
-    return;
-  }
+  if (busy) return;
   if (a === "learn" && previewLesson(b)) return;
+  if (a === "nextQuestion" && previewNextQuestion()) return;
   if (a === "answer" && previewAnswer(b)) return;
   busy = true;
   $("#notice").textContent = "";
-  const pendingNotice = setTimeout(
-    () => document.body.classList.add("slow-action"),
-    450,
-  );
   document.body.classList.add("syncing");
   try {
     await flushPreviews(a);
-    S = await api(a, b);
+    // 在最後一句離開對話，背景保存時仍能行走；下一個互動點等待進度確認。
+    if (a === "learn" && current?.type === "npc" &&
+        (S.kanaPassed || (current.count || 0) + (b.indices?.length || 1) >= 5)) {
+      savingLesson = true;
+      encounter = "walk";
+      keys.clear();
+      render();
+    }
+    const response = await api(a, b);
+    if (a === "answer") rememberChecked(S.battle?.q, response.checked);
+    S = response;
     if (a === "learn") pendingLessons.length = 0;
-    if (a === "answer" || a === "flee") pendingAnswers.length = 0;
+    if (a === "answer" || a === "flee") {
+      pendingAnswers.length = 0;
+      resumeId = "";
+    }
     feedback = S.feedback || "";
     if (a === "bossStart") {
       overlay = "";
@@ -185,6 +193,11 @@ async function act(a, b = {}) {
           260,
         );
   } catch (e) {
+    if (savingLesson) {
+      encounter = "npc";
+      keys.clear();
+      render();
+    }
     feedback = e.message;
     $("#notice").textContent = feedback;
     try {
@@ -194,9 +207,9 @@ async function act(a, b = {}) {
     } catch {}
     $("#notice").textContent = e.message;
   } finally {
-    clearTimeout(pendingNotice);
+    savingLesson = false;
     busy = false;
-    document.body.classList.remove("syncing", "slow-action");
+    document.body.classList.remove("syncing");
   }
 }
 const btn = (label, a, b = {}, disabled = false) =>

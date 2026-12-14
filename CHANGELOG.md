@@ -1,3 +1,6 @@
+## Apps Script 相容性與答題快取 · 2026-12-14
+Management.gs manage 改用明確初始化，build.cjs 擋下三種邏輯賦值並略過相同內容。app.js act、movement.js tick 支援村民收尾時行走。preview.js 快取已批改答案及解析，Deck.gs、GameRules.gs 與 Actions.gs 核對題序和連擊。取消處理中提示。Pages 新增前端路徑觸發。
+
 ## 對話、戰鬥與管理員測試 · 2026-12-14
 website/preview.js 新增對話及戰鬥局部預覽，Actions.gs dispatch、resolveAnswer 逐筆核驗整批。管理員免學習門檻測試，保留領養與持有條件。layout.js 金幣欄顯示 SSB，延遲提示移至 notice。Code.gs loadAll、persist 及 Rows.gs writeRows 減少重讀。
 

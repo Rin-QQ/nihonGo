@@ -194,14 +194,17 @@ function dispatch(a, b, token) {
     v.q = takeQuestion(u);
   }
   if (a === "answer") {
-    // 暫存的連續正答仍按伺服器題序逐題結算。任一筆錯誤即中止整個請求。
+    // 前端只傳作答與已讀解析，題序、正誤、連擊及獎勵全部重新核對。
+    if (b.resumeId) resumeReview(u, b.resumeId);
     const prior = b.prior ?? [];
     assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
     for (const step of prior) {
       resolveAnswer(u, step, result);
-      assert(!result.wrong && u.battle, "戰鬥進度已變更");
+      assert(u.battle && result.wrong === (step.reviewed === true), "戰鬥進度已變更");
+      if (result.wrong) resumeReview(u, step.id);
     }
     resolveAnswer(u, b, result);
+    if (b.reviewed === true) resumeReview(u, b.id);
   }
   let item = db.items.find((i) => i[0] === b.id);
   if (a === "buy") {
@@ -490,11 +493,19 @@ function dispatch(a, b, token) {
   return { ...state(u), ...managementView(u), ...result };
 }
 
+function resumeReview(u, id) {
+  const battle = u.battle;
+  assert(battle && battle.review && battle.q.id === id, "解析已變更");
+  battle.review = null;
+  battle.q = takeQuestion(u);
+}
+
 function resolveAnswer(u, b, result) {
   let v = u.battle;
   assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
   let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
   assert(v.q.options.includes(b.answer), "請選擇有效答案");
+  result.checked = { id: v.q.id, answer: v.q.answer, explanation: v.q.explanation || "" };
   result.feedback = ok
     ? "答對！"
     : "正確答案：" +

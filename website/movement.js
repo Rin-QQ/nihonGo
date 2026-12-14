@@ -179,7 +179,7 @@ function tick(t) {
   requestAnimationFrame(tick);
   let dt = Math.min(50, t - prev || 0);
   prev = t;
-  if (!window.layoutEditing && S && !overlay && !busy) {
+  if (!window.layoutEditing && S && !overlay && (!busy || savingLesson)) {
     let dir =
         Number(keys.has("ArrowRight") || keys.has("KeyD")) -
         Number(keys.has("ArrowLeft") || keys.has("KeyA")),
@@ -248,6 +248,14 @@ function tick(t) {
         0,
         position + ((dir * dt * S.rules.speed) / 100) * 0.23,
       );
+      if (savingLesson) {
+        // 保留 current 直到伺服器回覆，避免把上一段進度記給另一位村民。
+        const crossing = route.events.some(e => (old < e.x && position >= e.x) || (old > e.x && position <= e.x));
+        if (crossing || position >= route.next) {
+          position = old;
+          return;
+        }
+      }
       camera = position - (heroScreen * innerWidth) / 100;
       let land = $(".landscape"),
         road = $(".road"),

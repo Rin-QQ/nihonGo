@@ -579,6 +579,7 @@ function state(u) {
         id: u.battle.q.id,
       },
       preview: previewDeck(u),
+      batchReview: true,
       review: u.battle.review || null,
     },
     items: db.items,
@@ -1430,14 +1431,17 @@ function dispatch(a, b, token) {
     v.q = takeQuestion(u);
   }
   if (a === "answer") {
-    // 暫存的連續正答仍按伺服器題序逐題結算。任一筆錯誤即中止整個請求。
+    // 前端只傳作答與已讀解析，題序、正誤、連擊及獎勵全部重新核對。
+    if (b.resumeId) resumeReview(u, b.resumeId);
     const prior = b.prior ?? [];
     assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
     for (const step of prior) {
       resolveAnswer(u, step, result);
-      assert(!result.wrong && u.battle, "戰鬥進度已變更");
+      assert(u.battle && result.wrong === (step.reviewed === true), "戰鬥進度已變更");
+      if (result.wrong) resumeReview(u, step.id);
     }
     resolveAnswer(u, b, result);
+    if (b.reviewed === true) resumeReview(u, b.id);
   }
   let item = db.items.find((i) => i[0] === b.id);
   if (a === "buy") {
@@ -1726,11 +1730,19 @@ function dispatch(a, b, token) {
   return { ...state(u), ...managementView(u), ...result };
 }
 
+function resumeReview(u, id) {
+  const battle = u.battle;
+  assert(battle && battle.review && battle.q.id === id, "解析已變更");
+  battle.review = null;
+  battle.q = takeQuestion(u);
+}
+
 function resolveAnswer(u, b, result) {
   let v = u.battle;
   assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
   let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
   assert(v.q.options.includes(b.answer), "請選擇有效答案");
+  result.checked = { id: v.q.id, answer: v.q.answer, explanation: v.q.explanation || "" };
   result.feedback = ok
     ? "答對！"
     : "正確答案：" +
@@ -2058,7 +2070,8 @@ function manage(action, data, user) {
         data.note.length <= 300,
       "教材格式錯誤",
     );
-    (db.notes ??= {})[data.index] = data.note;
+    if (db.notes == null) db.notes = {};
+    db.notes[data.index] = data.note;
   }
   if (action === "adminBoss") {
     const { level, index, row } = data;
@@ -2077,7 +2090,8 @@ function manage(action, data, user) {
         new Set(row.slice(1, 5).map((v) => v.trim())).size === 4,
       "題目格式錯誤",
     );
-    (db.bossOverrides ??= {})[level + "-" + index] = row.map((v) => v.trim());
+    if (db.bossOverrides == null) db.bossOverrides = {};
+    db.bossOverrides[level + "-" + index] = row.map((v) => v.trim());
   }
   if (action === "adminImport") {
     assert(
@@ -2318,16 +2332,20 @@ function battleStudent(user) {
   return user.admin && !user.learned ? { ...user, learned: 5 } : user;
 }
 
-// 只傳已排定的題面。只有可從公開教材核對的題目才允許本機預覽。
+// 不傳未作答的私有答案。公開教材可直接核對，其他題只能重用已批改的結果。
 function previewDeck(user) {
   const battle = user.battle;
-  if (!battle.queue || battle.review) return [];
+  if (!battle.queue) return [];
   const pairs = new Map([...lessons, ...supplement].flatMap(l => l.pairs));
   const preview = [];
   for (const q of [battle.q, ...battle.queue]) {
     const match = /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(q.text);
-    if (!match || pairs.get(match[1]) !== q.answer) break;
-    preview.push({ id: q.id, text: q.text, options: q.options, type: q.type });
+    const item = { id: q.id, text: q.text, options: q.options, type: q.type };
+    if (match && pairs.get(match[1]) === q.answer) {
+      item.lessonWord = match[1];
+      item.explanation = q.explanation || "";
+    }
+    preview.push(item);
   }
   return preview;
 }

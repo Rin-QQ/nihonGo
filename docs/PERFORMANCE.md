@@ -1,5 +1,11 @@
 ﻿# 網頁手感與資料存取實測 · 2026-12-14
 
+## 2026-12-14 追加實測（下方為修改前紀錄）
+
+公開根頁 HTTP 200 已是登入頁，game.html 344 ms、preview.js 468 ms 皆為舊版 flow1 前端。Apps Script 健康檢查 1555、1301、1134 ms。未進行正式登入或存檔。
+
+隔離 Chrome 800 ms 模擬延遲，換課 64 ms、首個可預覽正答 57 ms。村民存檔時可移動，已快取的錯題解析及換題共 0 次 POST。登入提交至驗證 tester 412 ms、manager 1254 ms，移動切換 104 ms 且 0 API。仍需後端確認題組尾端、首遇非公開題和正式獎勵。
+
 ## 線上現況（既有公開版本，未發布本機修改）
 
 對 https://rin-qq.github.io/nihonGo/website/ 連續三次唯讀 GET，HTTP 200，524、142、128 ms。根網址當時回傳 V34.8 文件。線上 website/config.js 與 app.js 在改動前與工作區比對一致。前端選 Test，Production 為空，無從僅憑名稱認定資料庫用途。

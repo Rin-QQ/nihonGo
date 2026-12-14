@@ -38,6 +38,7 @@ function state(u) {
         id: u.battle.q.id,
       },
       preview: previewDeck(u),
+      batchReview: true,
       review: u.battle.review || null,
     },
     items: db.items,

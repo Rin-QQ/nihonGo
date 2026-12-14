@@ -105,16 +105,20 @@ function battleStudent(user) {
   return user.admin && !user.learned ? { ...user, learned: 5 } : user;
 }
 
-// 只傳已排定的題面。只有可從公開教材核對的題目才允許本機預覽。
+// 不傳未作答的私有答案。公開教材可直接核對，其他題只能重用已批改的結果。
 function previewDeck(user) {
   const battle = user.battle;
-  if (!battle.queue || battle.review) return [];
+  if (!battle.queue) return [];
   const pairs = new Map([...lessons, ...supplement].flatMap(l => l.pairs));
   const preview = [];
   for (const q of [battle.q, ...battle.queue]) {
     const match = /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(q.text);
-    if (!match || pairs.get(match[1]) !== q.answer) break;
-    preview.push({ id: q.id, text: q.text, options: q.options, type: q.type });
+    const item = { id: q.id, text: q.text, options: q.options, type: q.type };
+    if (match && pairs.get(match[1]) === q.answer) {
+      item.lessonWord = match[1];
+      item.explanation = q.explanation || "";
+    }
+    preview.push(item);
   }
   return preview;
 }

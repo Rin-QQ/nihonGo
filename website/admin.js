@@ -17,9 +17,9 @@ let S,
   filter = "",
   pending = false;
 async function api(a, b = {}) {
-  if (pending) throw Error("正在處理，請稍候");
+  if (pending) throw Error("操作未送出，請勿重複提交");
   pending = true;
-  status("處理中…");
+  status("");
   try {
     return await cloudApi(a, b);
   } finally {

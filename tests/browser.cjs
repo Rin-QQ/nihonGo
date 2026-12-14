@@ -424,6 +424,16 @@ async function test() {
   for (let i = 1; i < 5; i++) {
     assert.equal(requests.filter(a => a === "learn").length, beforeLearn);
     await click("[data-action=learn]");
+    if (i === 4) {
+      await page.waitForFunction(() => savingLesson && !document.querySelector(".lesson-strip"));
+      const x = await page.evaluate(() => position);
+      await page.keyboard.down("ArrowRight");
+      await page.waitForFunction(old => position > old && savingLesson, x);
+      await page.keyboard.up("ArrowRight");
+      await page.waitForTimeout(470);
+      assert.equal(await page.locator("#notice").isVisible(), false);
+      console.log("PASS walking during lesson save without a waiting notice");
+    }
     await page.waitForFunction(
       () => !document.body.classList.contains("syncing"),
     );
@@ -438,7 +448,18 @@ async function test() {
   await page.waitForSelector("[data-action=answer]");
   await page.screenshot({ path: ".local-battle.png" });
   assert.equal(await page.locator("[data-action=answer]").count(), 4);
-  await click("[data-action=answer]");
+  const beforeWrong = requests.length;
+  const wrongOption = await page.evaluate(() => {
+    const correct = cachedSolution(S.battle).answer;
+    return S.battle.q.options.findIndex(o => o !== correct);
+  });
+  assert.ok(wrongOption >= 0);
+  await page.locator("[data-action=answer]").nth(wrongOption).click();
+  await page.waitForSelector("[data-next-question]");
+  await click("[data-next-question]");
+  await page.waitForSelector("[data-action=answer]");
+  assert.equal(requests.length, beforeWrong);
+  console.log("PASS cached wrong answer and next question without API");
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing"),
   );
