@@ -66,3 +66,7 @@ node tests/sheets.cjs，合成舊帳號與家具，六表轉十表後逐項記�
 |ssb|website/layout.js、runtime.css、tests/browser.cjs|
 
 建置產物 apps-script/ALL-IN-ONE.gs.txt 和 deploy/ALL-IN-ONE.gs 由 build.cjs 生成。規範與紀錄另見 AGENTS.md、PROJECT-MEMORY.md、CHANGELOG.md、DESIGN-DECISIONS.md、KNOWN-ISSUES.md、TEST-REPORT.md、RELEASE.md 及 docs/ACCEPTANCE.md。
+
+## 2026-12-14 冒險與家具選取
+
+解除 savingLesson 期間在小怪前重設位置的限制。預備題組可先顯示，後端依序處理學習與開戰。Chrome 本機注入 2400 ms 存檔延遲時首題顯示耗時 146 ms，注入 800 ms 結算延遲時最後一擊提示耗時 74 ms。此為介面回饋時間，正式 API 尚未測量。

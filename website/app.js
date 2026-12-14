@@ -96,29 +96,65 @@ async function api(a, b = {}) {
   return cloudApi(a, b);
 }
 let savingLesson = false;
+let queuedChallenge = null;
+let openingMonster = null;
+let resumeChallenge = null;
 async function act(a, b = {}) {
   if (!S || !window.gameVerified) {
     $("#notice").textContent = "正在確認雲端資料，請稍候";
     return;
   }
-  if (busy) return;
+  if (busy) {
+    if (savingLesson && encounter === "monster" && a === "start" &&
+        b.kind === "小怪" && !S.battle && S.afterLesson?.length && !queuedChallenge) {
+      const saved = new Promise(resolve => { resumeChallenge = resolve; });
+      openPreparedMonster(S.afterLesson, saved);
+      return;
+    }
+    if (savingLesson && resumeChallenge && !queuedChallenge) {
+      if (a === "answer" && previewAnswer(b)) return;
+      if (a === "nextQuestion" && previewNextQuestion()) return;
+      if (["answer", "flee", "useItem"].includes(a)) queuedChallenge = { a, b, target:current };
+      return;
+    }
+    if (savingLesson && encounter === "monster" && ["start", "flee"].includes(a) && !queuedChallenge)
+      queuedChallenge = { a, b, target: current };
+    return;
+  }
+  if (a === "start" && b.kind === "小怪" && !S.battle && S.practice?.length && !pendingLessons.length) {
+    openPreparedMonster(S.practice);
+    return;
+  }
   if (a === "learn" && previewLesson(b)) return;
   if (a === "nextQuestion" && previewNextQuestion()) return;
   if (a === "answer" && previewAnswer(b)) return;
+  const teacher = a === "learn" ? current : null;
+  const eventCount = route.events.length;
   busy = true;
   $("#notice").textContent = "";
   document.body.classList.add("syncing");
   try {
+    if (openingMonster && !(await openingMonster)) return;
     await flushPreviews(a);
-    // 在最後一句離開對話，背景保存時仍能行走；下一個互動點等待進度確認。
+    // 保留送出時的村民，回應抵達時玩家可能已經遇到下一個事件。
     if (a === "learn" && current?.type === "npc" &&
-        (S.kanaPassed || (current.count || 0) + (b.indices?.length || 1) >= 5)) {
+        (b.indices || S.kanaPassed || (current.count || 0) + 1 >= 5)) {
       savingLesson = true;
       encounter = "walk";
       keys.clear();
       render();
     }
+    const effect = a === "answer" ? document.querySelector(".finishing-hit") : null;
     const response = await api(a, b);
+    // 網路快時仍讓玩家看清擊中回饋；慢時不額外延長等待。
+    if (effect && !response.battle && !response.wrong) {
+      await Promise.allSettled(effect.getAnimations().map(animation => animation.finished));
+    }
+    if (resumeChallenge) {
+      response.battle = S.battle;
+      resumeChallenge(response.practice?.[0]?.id);
+      resumeChallenge = null;
+    }
     if (a === "answer") rememberChecked(S.battle?.q, response.checked);
     S = response;
     if (a === "learn") pendingLessons.length = 0;
@@ -135,24 +171,17 @@ async function act(a, b = {}) {
       saveRoute();
     }
     if (a === "learn") {
-      if (current?.type === "npc") {
+      if (teacher?.type === "npc") {
         const completed = b.indices || [b.index];
-        (current.lessons ??= []).push(...completed);
-        let recorded = route.events.find((e) => e.id === current.id);
-        if (recorded) recorded.lessons = current.lessons;
-        current.count = (current.count || 0) + completed.length;
-        if (recorded) recorded.count = current.count;
+        (teacher.lessons ??= []).push(...completed);
+        teacher.count = (teacher.count || 0) + completed.length;
+        const recorded = route.events.find(e => e.id === teacher.id);
+        if (recorded) Object.assign(recorded, {lessons:teacher.lessons, count:teacher.count});
       }
-      if (
-        !current ||
-        S.kanaPassed ||
-        current.count >= 5 ||
-        S.nextLesson == null
-      ) {
+      if (current === teacher && (savingLesson || !current || S.nextLesson == null)) {
         encounter = "walk";
         current = null;
       }
-      keys.clear();
       wrongFeedback = "";
       saveRoute();
     }
@@ -179,7 +208,7 @@ async function act(a, b = {}) {
       current = null;
       saveRoute();
     }
-    render();
+    if (!(savingLesson && S.battle && current !== teacher)) render();
     if (a === "answer" && !S.battle) $("#notice").textContent = feedback;
     if (a === "answer" && !S.wrong)
       document
@@ -194,11 +223,26 @@ async function act(a, b = {}) {
         );
   } catch (e) {
     if (savingLesson) {
+      queuedChallenge = null;
+      if (resumeChallenge) {
+        resumeChallenge(null);
+        resumeChallenge = null;
+        S.battle = null;
+        pendingAnswers.length = 0;
+      }
+      if (route.events.length > eventCount && current === route.events.at(-1)) {
+        route.next = current.x;
+        route.events.pop();
+      }
+      current = teacher;
+      position = teacher.x;
       encounter = "npc";
       keys.clear();
+      saveRoute();
       render();
     }
     feedback = e.message;
+    if (a === "answer" && document.querySelector(".finishing-hit")) render();
     $("#notice").textContent = feedback;
     try {
       S = await api("state");
@@ -210,6 +254,10 @@ async function act(a, b = {}) {
     savingLesson = false;
     busy = false;
     document.body.classList.remove("syncing");
+    const queued = queuedChallenge;
+    queuedChallenge = null;
+    if (queued && current === queued.target && encounter === "monster" && page === "world")
+      act(queued.a, queued.b);
   }
 }
 const btn = (label, a, b = {}, disabled = false) =>
@@ -505,6 +553,7 @@ document.addEventListener("click", async (e) => {
       try {
         if (busy) return;
         busy = true;
+        if (openingMonster && !(await openingMonster)) return;
         await flushPreviews(a);
         await api(a);
         location.href = "index.html";

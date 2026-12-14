@@ -75,10 +75,6 @@ body[data-page="world"]:has(.dialogue) .travel-hint {
   background: #805434;
   color: white;
 }
-.selected-furniture {
-  outline: 2px dashed #fff3b4;
-  outline-offset: 2px;
-}
 .speaker {
   display: block;
   color: #825433;
@@ -416,4 +412,32 @@ body[data-page="world"] .lesson-content .speaker {
   .bag-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* 用獨立位移及旋轉保留原有角色朝向與場景座標。 */
+.travel .encounter.knocked-out {
+  transform-origin: 50% 90%;
+  animation: monster-defeat 840ms ease-in forwards;
+}
+@keyframes monster-defeat {
+  0% { filter: brightness(2); }
+  18% { translate: 0 -12%; rotate: -7deg; filter: brightness(1.4); }
+  55% { translate: 0 4%; rotate: 18deg; opacity: 1; }
+  100% { translate: 0 6%; rotate: 32deg; scale: .72; opacity: 0; }
+}
+.battle-panel .finishing-hit {
+  display: grid;
+  place-items: center;
+  color: #ffdf79;
+  text-shadow: 0 2px 3px #422149;
+  font-size: clamp(22px, 4vmin, 42px);
+  animation: hit-accent 420ms ease-out;
+}
+@keyframes hit-accent {
+  from { scale: .7; }
+  55% { scale: 1.08; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .travel .encounter.knocked-out, .battle-panel .finishing-hit { animation: none; }
+  .travel .encounter.knocked-out { opacity: .35; }
 }

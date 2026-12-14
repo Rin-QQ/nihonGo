@@ -78,3 +78,7 @@ apps-script/Kana.gs 的 nextLesson 保留舊 N5 索引，補充課接在 46 組�
 - history.sha256 記錄 36 包。35 個版本包含 14.1、兩個 26、兩支 31，缺 21。VERSION-HISTORY 和 FEATURE-MATRIX 為程式掃描，重名檔依 basename 比較，非逐版實測。圖片.zip 保留來源，assets.tsv 記錄 471 份 V33 網頁素材及 80 張原圖像素。
 - V33 原始 smoke 通過。其 README-V33 記載瀏覽器受阻、列式轉換只做模擬。V34 新增 Node 本機服務、場景切換、分離介面、權限與後台、題池、範圍及遷移驗證。實際通過範圍以 TEST-REPORT 為準。
 - 下一步優先以授權測試副本跑遷移及交易回讀，處理鎖與並行、逐題延遲及跨裝置衝突，再擴充並人工覆核分級教材。固定 Git 遠端未提供。
+
+## 2026-12-14 冒險與家具選取
+
+村民按假名行教學，小怪沿用剛教的行。Players.extra 內 nextPractice 和 practicePack 供預備題目。最後一擊先播放動畫，SSB 等伺服器確認。使用者指的家具框是黃色虛線，保留縮放工具。

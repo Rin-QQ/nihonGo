@@ -144,10 +144,14 @@ function post(action, data = {}) {
   return run("doPost({postData:{contents:body}})");
 }
 post("flee");
-assert.equal(post("learn", { indices: [1, 2, 3, 4, 5] }).learned, 6);
-assert.ok(post("learn", { indices: [6, 8] }).error);
-assert.equal(post("state").learned, 6);
+assert.ok(post("learn", { indices: [1, 2, 3, 4, 5] }).error);
+assert.equal(post("learn", { indices: [1, 2, 3, 4] }).learned, 5);
+assert.ok(post("learn", { indices: [5, 7] }).error);
+assert.equal(post("state").learned, 5);
+const pack = post("learn", { indices: [5, 6, 7, 8, 9] }).practice;
+assert.ok(pack.every(q => !("answer" in q) && /[かきくけこカキクケコ]/.test(q.text)));
 const round = post("start");
+assert.equal(round.battle.q.id, pack[0].id);
 assert.ok(round.battle.preview.length >= 4);
 assert.ok(round.battle.preview.every((q) => !("answer" in q)));
 const answers = run(`[db.users.legacy.battle.q,...db.users.legacy.battle.queue]

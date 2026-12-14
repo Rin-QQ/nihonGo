@@ -79,14 +79,13 @@ function previewAnswer(data) {
   if (
     !battle ||
     battle.review ||
-    data.id !== battle.q.id ||
-    !battle.preview?.[1]
+    data.id !== battle.q.id
   )
     return false;
   const solution = cachedSolution(battle);
   if (!solution) return false;
   if (solution.answer !== data.answer) {
-    if (!battle.batchReview) return false;
+    if (!battle.batchReview || !battle.preview?.[1]) return false;
     pendingAnswers.push({ id: data.id, answer: data.answer });
     battle.streak = 0;
     battle.review =
@@ -100,7 +99,11 @@ function previewAnswer(data) {
   const rate = streak >= 5 ? S.rules.five : streak >= 3 ? S.rules.triple : 100;
   const hp = battle.hp - S.rules.damage * (rate / 100);
   // 擊殺必須由後端確認，預覽階段絕不發錢。
-  if (hp <= 0) return false;
+  if (hp <= 0) {
+    finishingHit();
+    return false;
+  }
+  if (!battle.preview?.[1]) return false;
   battle.preview.shift();
   const next = battle.preview[0];
   pendingAnswers.push({ id: data.id, answer: data.answer });
@@ -185,3 +188,64 @@ window.addEventListener("beforeunload", (event) => {
     event.returnValue = "";
   }
 });
+
+// 題組隨登入或教學結果抵達，按下挑戰才啟動後端戰鬥。第一題不等第二趟網路。
+function openPreparedMonster(preview, saved) {
+  S.practice = null;
+  const max = S.rules.normal;
+  const projected = { kind:"小怪", hp:max, max, streak:0, q:preview[0], preview, batchReview:true };
+  const firstId = projected.q.id;
+  S.battle = projected;
+  feedback = "";
+  const start = () => api("start", {kind:"小怪"});
+  const request = saved ? saved.then(id => {
+    if (!id || id !== firstId) return null;
+    return start();
+  }) : start();
+  openingMonster = request.then(server => {
+    if (!server) {
+      if (S.battle === projected) {
+        S.battle = null;
+        pendingAnswers.length = 0;
+        render();
+        $("#notice").textContent = "課程進度已變更，請重新挑戰。";
+      }
+      return false;
+    }
+    const live = server.battle;
+    if (!live || live.q.id !== firstId || live.max !== max ||
+        ["damage","triple","five"].some(k => S.rules[k] !== server.rules[k])) {
+      clearPreviews();
+      S = server;
+      render();
+      $("#notice").textContent = "戰鬥資料已更新，請依目前題目作答。";
+      return false;
+    }
+    S = server;
+    if (pendingAnswers.length) S.battle = projected;
+    return true;
+  }).catch(async err => {
+    clearPreviews();
+    S.battle = null;
+    try { S = await api("state"); } catch {}
+    render();
+    $("#notice").textContent = err.message;
+    return false;
+  }).finally(() => { openingMonster = null; });
+  render();
+}
+
+// 只有已知正解的致勝一擊才預演擊倒。SSB、勝場及正式結果等伺服器確認。
+function finishingHit() {
+  const panel = document.querySelector(".battle-panel");
+  const choices = panel?.querySelector(".choices");
+  if (!choices) return;
+  const label = document.createElement("strong");
+  label.className = "finishing-hit";
+  label.setAttribute("role","status");
+  label.textContent = "答對了！";
+  choices.replaceWith(label);
+  panel.querySelectorAll("button").forEach(button => button.disabled = true);
+  panel.querySelector(".hp span")?.style.setProperty("width","0%");
+  document.querySelector(".travel .encounter")?.classList.add("knocked-out");
+}

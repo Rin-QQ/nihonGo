@@ -113,12 +113,18 @@ function dispatch(a, b, token) {
     assert(Array.isArray(indices) && indices.length > 0 &&
       indices.length <= (u.kanaPassed ? 1 : 5), "課程數量錯誤");
     const progress = { ...u };
+    assert(indices.length <= planLessons(u).length, "請依同一行的課程順序學習");
     for (const index of indices) {
       assert(Number.isInteger(index) && index === nextLesson(progress), "課程順序錯誤");
       advanceLesson(progress, index);
     }
     u.learned = progress.learned;
     if (progress.kanaExtra != null) u.kanaExtra = progress.kanaExtra;
+    if (!u.battle) {
+      const ready = u.nextPractice;
+      u.practicePack = ready && JSON.stringify(ready.indices) === JSON.stringify(indices)
+        ? ready.pack : preparePractice(u);
+    }
   }
   repairKanaGaps(u.kanaTest);
   if (a === "kanaStart") {
@@ -180,7 +186,11 @@ function dispatch(a, b, token) {
           : kind === "中型首領"
             ? rules().elite
             : rules().boss;
-      u.battle = { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      const pack = kind === "小怪" ? u.practicePack || preparePractice(u) : null;
+      u.battle = pack
+        ? { ...pack, hp: max, max }
+        : { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      delete u.practicePack;
     }
   }
   if (a === "flee") {
@@ -487,6 +497,18 @@ function dispatch(a, b, token) {
       }
       result.feedback = "玩家資料已更新";
     }
+  }
+  // 與原有請求合併，登入、村民教學或離開戰鬥時備妥下一組，不額外輪詢。
+  if (!u.battle && (u.learned || u.admin) && (
+    a === "flee" || a === "answer" ||
+    (a === "login" && !u.practicePack) || (a === "kanaAnswer" && !u.kanaTest)
+  )) u.practicePack = preparePractice(u);
+  if ((a === "login" && (!u.nextPractice ||
+      JSON.stringify(u.nextPractice.indices) !== JSON.stringify(planLessons(u)))) ||
+      a === "register" || a === "learn" ||
+      (a === "kanaAnswer" && !u.kanaTest) ||
+      (a === "state" && b.withLayout === true && u.nextPractice === undefined)) {
+    u.nextPractice = nextPractice(u);
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;

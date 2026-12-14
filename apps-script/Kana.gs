@@ -41,13 +41,40 @@ function nextLesson(u) {
     ? lessons.length + (u.kanaExtra || 0)
     : null;
 }
+// 課號沿用舊存檔，や、わ、撥音與每組拗音有獨立邊界。
+function lessonRow(index) {
+  if (index < 46) {
+    const starts = [0,5,10,15,20,25,30,35,38,43,45,46];
+    const end = starts.findIndex(n => n > index);
+    return [starts[end - 1], starts[end]];
+  }
+  if (index < lessons.length) return [index, index + 1];
+  const offset = index - lessons.length;
+  const width = offset < 25 ? 5 : 3;
+  const start = index - ((offset < 25 ? offset : offset - 25) % width);
+  return [start, start + width];
+}
+
 // 拗音再分無濁點、濁點、半濁點。半濁拗音只有三組，第四個選項取同母音的無濁點拗音。
 function choiceRows(group, row) {
-  if (group !== kanaGroups[3]) return group;
+  if (group !== kanaGroups[3]) {
+    const index = group.indexOf(row);
+    const bounds = group === kanaGroups[0] ? lessonRow(index) :
+      [index - index % 5, index - index % 5 + 5];
+    const line = group.slice(...bounds);
+    if (line.length >= 4) return line;
+    // 短行不足四選一，只在同類清音內補足。
+    return line.concat(shuffle(group.filter(v => !line.includes(v))).slice(0, 5 - line.length));
+  }
   const kind = (v) => v[0].normalize("NFD")[1];
   const mark = (v) => (["゙", "゚"].includes(kind(v)) ? kind(v) : "");
   const peers = group.filter((v) => mark(v) === mark(row));
-  if (peers.length >= 4) return peers;
+  if (peers.length >= 4) {
+    const line = peers.filter(v => v[0][0] === row[0][0]);
+    const extra = peers.filter(v => !line.includes(v) &&
+      !line.some(item => item[2] === v[2]));
+    return line.concat(shuffle(extra).slice(0, 1));
+  }
   return [
     ...peers,
     shuffle(group.filter((v) => !mark(v) && v[2].at(-1) === row[2].at(-1)))[0],

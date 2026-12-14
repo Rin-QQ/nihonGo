@@ -392,13 +392,40 @@ function nextLesson(u) {
     ? lessons.length + (u.kanaExtra || 0)
     : null;
 }
+// 課號沿用舊存檔，や、わ、撥音與每組拗音有獨立邊界。
+function lessonRow(index) {
+  if (index < 46) {
+    const starts = [0,5,10,15,20,25,30,35,38,43,45,46];
+    const end = starts.findIndex(n => n > index);
+    return [starts[end - 1], starts[end]];
+  }
+  if (index < lessons.length) return [index, index + 1];
+  const offset = index - lessons.length;
+  const width = offset < 25 ? 5 : 3;
+  const start = index - ((offset < 25 ? offset : offset - 25) % width);
+  return [start, start + width];
+}
+
 // 拗音再分無濁點、濁點、半濁點。半濁拗音只有三組，第四個選項取同母音的無濁點拗音。
 function choiceRows(group, row) {
-  if (group !== kanaGroups[3]) return group;
+  if (group !== kanaGroups[3]) {
+    const index = group.indexOf(row);
+    const bounds = group === kanaGroups[0] ? lessonRow(index) :
+      [index - index % 5, index - index % 5 + 5];
+    const line = group.slice(...bounds);
+    if (line.length >= 4) return line;
+    // 短行不足四選一，只在同類清音內補足。
+    return line.concat(shuffle(group.filter(v => !line.includes(v))).slice(0, 5 - line.length));
+  }
   const kind = (v) => v[0].normalize("NFD")[1];
   const mark = (v) => (["゙", "゚"].includes(kind(v)) ? kind(v) : "");
   const peers = group.filter((v) => mark(v) === mark(row));
-  if (peers.length >= 4) return peers;
+  if (peers.length >= 4) {
+    const line = peers.filter(v => v[0][0] === row[0][0]);
+    const extra = peers.filter(v => !line.includes(v) &&
+      !line.some(item => item[2] === v[2]));
+    return line.concat(shuffle(extra).slice(0, 1));
+  }
   return [
     ...peers,
     shuffle(group.filter((v) => !mark(v) && v[2].at(-1) === row[2].at(-1)))[0],
@@ -566,6 +593,10 @@ function state(u) {
     bossWins: u.bossWins || {},
     feed: u.feed,
     claimed: u.claimed,
+    practice: !u.battle && u.practicePack
+      ? previewDeck({ battle: u.practicePack }) : null,
+    afterLesson: !u.battle && u.nextPractice && u.nextPractice.pack
+      ? previewDeck({ battle: u.nextPractice.pack }) : null,
     battle: u.battle && {
       hp: u.battle.hp,
       max: u.battle.max,
@@ -1350,12 +1381,18 @@ function dispatch(a, b, token) {
     assert(Array.isArray(indices) && indices.length > 0 &&
       indices.length <= (u.kanaPassed ? 1 : 5), "課程數量錯誤");
     const progress = { ...u };
+    assert(indices.length <= planLessons(u).length, "請依同一行的課程順序學習");
     for (const index of indices) {
       assert(Number.isInteger(index) && index === nextLesson(progress), "課程順序錯誤");
       advanceLesson(progress, index);
     }
     u.learned = progress.learned;
     if (progress.kanaExtra != null) u.kanaExtra = progress.kanaExtra;
+    if (!u.battle) {
+      const ready = u.nextPractice;
+      u.practicePack = ready && JSON.stringify(ready.indices) === JSON.stringify(indices)
+        ? ready.pack : preparePractice(u);
+    }
   }
   repairKanaGaps(u.kanaTest);
   if (a === "kanaStart") {
@@ -1417,7 +1454,11 @@ function dispatch(a, b, token) {
           : kind === "中型首領"
             ? rules().elite
             : rules().boss;
-      u.battle = { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      const pack = kind === "小怪" ? u.practicePack || preparePractice(u) : null;
+      u.battle = pack
+        ? { ...pack, hp: max, max }
+        : { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      delete u.practicePack;
     }
   }
   if (a === "flee") {
@@ -1724,6 +1765,18 @@ function dispatch(a, b, token) {
       }
       result.feedback = "玩家資料已更新";
     }
+  }
+  // 與原有請求合併，登入、村民教學或離開戰鬥時備妥下一組，不額外輪詢。
+  if (!u.battle && (u.learned || u.admin) && (
+    a === "flee" || a === "answer" ||
+    (a === "login" && !u.practicePack) || (a === "kanaAnswer" && !u.kanaTest)
+  )) u.practicePack = preparePractice(u);
+  if ((a === "login" && (!u.nextPractice ||
+      JSON.stringify(u.nextPractice.indices) !== JSON.stringify(planLessons(u)))) ||
+      a === "register" || a === "learn" ||
+      (a === "kanaAnswer" && !u.kanaTest) ||
+      (a === "state" && b.withLayout === true && u.nextPractice === undefined)) {
+    u.nextPractice = nextPractice(u);
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
@@ -2239,29 +2292,21 @@ function availableQuestions(user) {
   const pool = [];
   // 剛通關時以第一堂 N5 問候語銜接，後續只取已學的 N5 課。
   const end = user.kanaPassed ? Math.max(47, user.learned) : user.learned;
-  const first = user.kanaPassed || end > 46 ? Math.max(46, end - 10) : 0;
-  for (const lesson of [
-    ...lessons.slice(first, end),
-    ...(!user.kanaPassed && user.learned === 46
-      ? supplement.slice(0, user.kanaExtra || 0)
-      : []),
-  ]) {
+  const n5Range = user.kanaPassed || end > 46;
+  const stop = !n5Range && end === 46 && user.kanaExtra
+    ? lessons.length + user.kanaExtra : end;
+  const first = n5Range ? Math.max(46, end - 10) : lessonRow(stop - 1)[0];
+  const material = [...lessons, ...supplement];
+  for (const lesson of material.slice(first, stop)) {
     for (const [key, answer] of lesson.pairs) {
       const kanaLesson = lesson.tip || lesson.title.includes("假名");
-      const others = kanaLesson
-        ? [...new Set(rom)].filter((v) => v !== answer)
-        : distractors[answer];
+      const others = distractors[answer];
       pool.push({
         text:
           "「" + key + "」的" + (kanaLesson ? "羅馬拼音" : "中文意思") + "是？",
         answer,
         options: kanaLesson
-          ? kanaChoices(
-              kanaGroups.find((group) =>
-                group.some((row) => row.includes(key)),
-              ),
-              [null, null, answer],
-            )
+          ? lessonChoices(key)
           : [answer, ...shuffle(others).slice(0, 3)],
         explanation: kanaLesson ? "" : explanations[key],
       });
@@ -2270,11 +2315,7 @@ function availableQuestions(user) {
   for (const q of db.extra)
     if (
       !q.disabled &&
-      ((q.lesson >= first && q.lesson < user.learned) ||
-        (!user.kanaPassed &&
-          user.learned === 46 &&
-          q.lesson >= lessons.length &&
-          q.lesson < lessons.length + (user.kanaExtra || 0)))
+      q.lesson >= first && q.lesson < stop
     )
       pool.push({
         text: q.prompt,
@@ -2284,17 +2325,17 @@ function availableQuestions(user) {
       });
   return pool;
 }
-function prepareDeck(user) {
+function prepareDeck(user, pool) {
   const battle = user.battle;
   battle.deckVersion = 1;
   battle.seen = [battle.q.text];
   battle.queue = [];
-  fillDeck(user);
+  fillDeck(user, pool);
 }
-function fillDeck(user) {
+function fillDeck(user, pool) {
   const battle = user.battle;
   const unique = new Map();
-  for (const q of availableQuestions(user))
+  for (const q of pool || availableQuestions(user))
     if (
       q.options?.length === 4 &&
       new Set(q.options).size === 4 &&
@@ -2359,11 +2400,48 @@ function planLessons(user) {
   const progress = { ...user }, indices = [];
   while (indices.length < (user.kanaPassed ? 1 : 5)) {
     const index = nextLesson(progress);
-    if (index == null) break;
+    if (index == null || (indices.length && index >= lessonRow(indices[0])[1])) break;
     indices.push(index);
     advanceLesson(progress, index);
   }
   return indices;
+}
+
+// 用字形定位，避免 ji、zu、o 的同音字指向另一行。
+function lessonChoices(key) {
+  const group = kanaGroups.find(g => g.some(r => r[0] === key || r[1] === key));
+  return kanaChoices(group, group.find(r => r[0] === key || r[1] === key));
+}
+
+// 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
+function preparePractice(user) {
+  const student = battleStudent(user);
+  const pool = availableQuestions(student);
+  if (!pool.length) return null;
+  const recent = student.kanaPassed || student.learned > 46
+    ? lessons[Math.max(46, student.learned - 1)] : null;
+  const focus = q => recent && recent.pairs.some(pair => q.text.startsWith("「" + pair[0] + "」"));
+  const first = shuffle(pool.filter(focus))[0] || shuffle(pool)[0];
+  const q = { ...first, options: shuffle(first.options), id: crypto.randomUUID(), type: "choice" };
+  const battle = { kind: "小怪", q, streak: 0 };
+  prepareDeck({ ...student, battle }, pool);
+  // 撥音只有兩個字形。用完才重排，讓不同題號可以一起送驗。
+  if (battle.queue.length === 1 && pool.length === 2) {
+    battle.queue.push(...[q, battle.queue[0]].map(item => ({
+      ...item, id: crypto.randomUUID(), options: shuffle(item.options),
+    })));
+  }
+  if (recent) battle.queue.sort((a,b) => Number(focus(b)) - Number(focus(a)));
+  return battle;
+}
+
+// 在進入冒險前預排下一位村民的練習。只推演進度，不能解鎖課程或發獎。
+function nextPractice(user) {
+  const indices = planLessons(user);
+  if (!indices.length) return null;
+  const student = { ...user, battle: null };
+  for (const index of indices) advanceLesson(student, index);
+  return { indices, pack: preparePractice(student) };
 }
 
 // 在副本執行。舊版來源必須完整，拒絕覆寫既有目標資料。

@@ -296,6 +296,7 @@ async function test() {
     );
   }
   assert.equal(requests.filter((a) => a === "transformFurniture").length, 3);
+  assert.equal(await page.locator(".selected-furniture").evaluate(el => getComputedStyle(el).outlineStyle), "none");
   await page.screenshot({ path: ".local-furniture.png" });
   await click("[data-action=lockFurniture]");
   await page
@@ -423,28 +424,32 @@ async function test() {
   );
   for (let i = 1; i < 5; i++) {
     assert.equal(requests.filter(a => a === "learn").length, beforeLearn);
+    if (i === 4) await page.evaluate(() => localStorage.setItem("delay", "2400"));
     await click("[data-action=learn]");
     if (i === 4) {
       await page.waitForFunction(() => savingLesson && !document.querySelector(".lesson-strip"));
       const x = await page.evaluate(() => position);
       await page.keyboard.down("ArrowRight");
       await page.waitForFunction(old => position > old && savingLesson, x);
+      await page.waitForFunction(() => savingLesson && encounter === "monster");
       await page.keyboard.up("ArrowRight");
-      await page.waitForTimeout(470);
       assert.equal(await page.locator("#notice").isVisible(), false);
-      console.log("PASS walking during lesson save without a waiting notice");
+      console.log("PASS reached monster during lesson save", Math.round(performance.now() - firstLesson));
+      const startTime = performance.now();
+      await page.evaluate(() => localStorage.setItem("delay","800"));
+      await click("[data-action=start]");
+      await page.waitForSelector("[data-action=answer]");
+      assert.ok(await page.evaluate(() => savingLesson && !!openingMonster));
+      console.log("Prepared question visible during save ms", Math.round(performance.now() - startTime));
+      await page.evaluate(() => localStorage.removeItem("delay"));
     }
     await page.waitForFunction(
       () => !document.body.classList.contains("syncing"),
     );
   }
-  await page.keyboard.down("ArrowRight");
-  await page.waitForSelector("[data-action=start]");
-  await page.keyboard.up("ArrowRight");
   assert.equal(requests.filter(a => a === "learn").length, beforeLearn + 1);
-  await page.evaluate(() => localStorage.removeItem("delay"));
   assert.match(await page.locator(".coin-counter").innerText(), /SSB/);
-  await click("[data-action=start]");
+  await page.waitForFunction(() => !openingMonster);
   await page.waitForSelector("[data-action=answer]");
   await page.screenshot({ path: ".local-battle.png" });
   assert.equal(await page.locator("[data-action=answer]").count(), 4);
@@ -738,6 +743,7 @@ async function test() {
   await click("[data-action=start]");
   await page.waitForSelector("[data-action=answer]");
   const beforeAnswers = requests.filter(a => a === "answer").length;
+  const initialCoins = await page.evaluate(() => S.coins);
   await page.evaluate(() => localStorage.setItem("delay", "800"));
   const greetings = { "こんにちは": "你好", "ありがとう": "謝謝", "おはよう": "早安", "すみません": "不好意思" };
   for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
@@ -746,6 +752,12 @@ async function test() {
     assert.ok(key, prompt);
     const beginAnswer = performance.now();
     await page.getByRole("button", { name: greetings[key], exact: true }).click();
+    if (i === 3) {
+      await page.waitForSelector(".finishing-hit");
+      assert.ok(await page.evaluate(() => document.querySelector(".encounter.knocked-out") && busy));
+      assert.equal(await page.evaluate(() => S.coins), initialCoins);
+      console.log("Finishing feedback ms before settlement", Math.round(performance.now() - beginAnswer));
+    }
     if (!i) {
       assert.equal(requests.filter(a => a === "answer").length, beforeAnswers);
       console.log("Local answer click ms with 800ms API delay", Math.round(performance.now() - beginAnswer));
@@ -753,6 +765,7 @@ async function test() {
     await page.waitForFunction(() => !document.body.classList.contains("syncing"));
   }
   assert.equal(await page.evaluate(() => encounter), "victory");
+  assert.ok(await page.evaluate(() => S.coins) > initialCoins);
   assert.equal(requests.filter(a => a === "answer").length, beforeAnswers + 1);
   await page.evaluate(() => localStorage.removeItem("delay"));
   await revisitMonster();

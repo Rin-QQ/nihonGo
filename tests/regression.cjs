@@ -52,6 +52,28 @@ function regression() {
   const token = issued;
   const player = db.users.traveler;
   const play = (action, data = {}) => dispatch(action, data, token);
+  const learner = { learned: 0, kanaExtra: 0 };
+  const rowSizes = [5,5,5,5,5,5,5,3,5,2,1,5,5,5,5,5,...Array(12).fill(3)];
+  for (const width of rowSizes) {
+    const plan = planLessons(learner);
+    check.equal(plan.length, width);
+    const keys = plan.flatMap(i => [...lessons, ...supplement][i].pairs.map(pair => pair[0]));
+    const ready = nextPractice(learner);
+    check.deepEqual(ready.indices, plan);
+    for (const i of plan) advanceLesson(learner,i);
+    for (const q of [ready.pack.q, ...ready.pack.queue]) {
+      check.ok(keys.some(key => q.text.startsWith("「"+key+"」")),q.text);
+      check.equal(new Set(q.options).size,4);
+      if (width === 5) {
+        const line = plan.map(i => [...lessons, ...supplement][i].pairs[0][1]);
+        check.ok(q.options.every(option=>line.includes(option)));
+      }
+    }
+  }
+  check.equal(nextLesson(learner),null);
+  check.deepEqual(planLessons({learned:37}),[37]);
+  check.ok(nextPractice({learned:47,kanaPassed:true}).pack.q.text.match(/ねこ|いぬ|みず|木（き）/));
+  console.log("PASS 107 kana, row boundaries, N5 next lesson focus");
   check.throws(() => play("adopt", { pet: "貓", answer: "ねこ", admin: true }));
   check.throws(() => play("bossStart", { level: "N5", admin: true }));
   check.throws(() => play("learn", { indices: [0, 2] }));

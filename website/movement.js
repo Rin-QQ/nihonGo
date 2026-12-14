@@ -248,14 +248,6 @@ function tick(t) {
         0,
         position + ((dir * dt * S.rules.speed) / 100) * 0.23,
       );
-      if (savingLesson) {
-        // 保留 current 直到伺服器回覆，避免把上一段進度記給另一位村民。
-        const crossing = route.events.some(e => (old < e.x && position >= e.x) || (old > e.x && position <= e.x));
-        if (crossing || position >= route.next) {
-          position = old;
-          return;
-        }
-      }
       camera = position - (heroScreen * innerWidth) / 100;
       let land = $(".landscape"),
         road = $(".road"),
@@ -270,8 +262,8 @@ function tick(t) {
       if (dir > 0 && position >= route.next) {
         let previous = route.events.at(-1);
         let type =
-          (S.admin || S.learned >= 5) && previous?.type === "npc" ? "monster" : "npc";
-        if (type === "monster") route.reviewed = S.learned;
+          (S.admin || S.learned >= 5 || savingLesson) && previous?.type === "npc" ? "monster" : "npc";
+        if (type === "monster") route.reviewed = savingLesson ? S.learned + pendingLessons.length + 1 : S.learned;
         route.events.push({
           id: route.next,
           x: route.next,

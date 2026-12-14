@@ -25,6 +25,10 @@ function state(u) {
     bossWins: u.bossWins || {},
     feed: u.feed,
     claimed: u.claimed,
+    practice: !u.battle && u.practicePack
+      ? previewDeck({ battle: u.practicePack }) : null,
+    afterLesson: !u.battle && u.nextPractice && u.nextPractice.pack
+      ? previewDeck({ battle: u.nextPractice.pack }) : null,
     battle: u.battle && {
       hp: u.battle.hp,
       max: u.battle.max,
