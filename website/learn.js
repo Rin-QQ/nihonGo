@@ -41,7 +41,7 @@ let turn = 0,
   asking = false,
   turnKey = "";
 function lessonTurn() {
-  const index = replay >= 0 ? current?.lessons?.[replay] : S.nextLesson;
+  const index = replay >= 0 ? current?.lessons?.[replay] : pendingLessonIndex();
   const key = [current?.id, index, replay].join("/");
   if (key !== turnKey) {
     turnKey = key;
@@ -105,11 +105,11 @@ function learnView() {
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-ask]")) {
     asking = !asking;
-    render();
+    refreshDialogue();
   }
   if (e.target.closest("[data-next-line]") && !lessonTurn()?.last) {
     turn++;
     asking = false;
-    render();
+    refreshDialogue();
   }
 });

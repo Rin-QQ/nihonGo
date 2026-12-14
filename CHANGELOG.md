@@ -1,3 +1,12 @@
+## 對話、戰鬥與管理員測試 · 2026-12-14
+website/preview.js 新增對話及戰鬥局部預覽，Actions.gs dispatch、resolveAnswer 逐筆核驗整批。管理員免學習門檻測試，保留領養與持有條件。layout.js 金幣欄顯示 SSB，延遲提示移至 notice。Code.gs loadAll、persist 及 Rows.gs writeRows 減少重讀。
+
+## Pages 登入入口檢查 · 2026-12-14
+Pages 手動發布流程加入 tests/pages.cjs，檢查登入表單、相對路徑、前端語法及 API 設定。移除上架手冊中指向儲存庫根目錄的舊步驟。
+
+## 本機開發與 GitHub Pages · 2026-12-14
+依使用者要求啟動現有 local.cjs，新增 .github/workflows/pages.yml 供手動發布 website。遊戲函式與後端設定維持原狀。
+
 ## V34.18 本機候選版 · 2026-12-14
 玩家要求左行寵物在右側，主角遇家具自動左右繞開。website/companions.js travelPetTick、runtime.css 讓隊伍從背後換邊。website/movement.js 的 furnitureBlocks、prepareRoom、walkAround、slideAroundFurniture 依腳底防碰撞，沙發後方禁入，重疊時找空位。 local.cjs 隔離測試快照改用 UUID，避免重用程序編號。
 

@@ -1,3 +1,8 @@
+## 本機開發與 GitHub Pages · 2026-12-14
+在 nihonGo 內雙擊 START-LOCAL.bat 或執行 npm run dev，開啟 http://127.0.0.1:3434/ 。已有服務時直接開網址。首次建立 tester 和 manager 時僅輸出一次密碼，本次初始化輸出保存在 .local-server.log，請勿分享或提交。保留 .local.json 以延續存檔。程式測試用 npm test，Chrome 隔離測試用 npm run browser。
+
+發布前須另獲確認。確認 website/config.js 的 Test 端點適合公開使用，Production 目前空白。授權推送工作流程至 main 後，在 GitHub Settings → Pages → Build and deployment 選 GitHub Actions。獲准發布後，在 Actions → Publish nihonGo website → Run workflow 選 main 並執行。只發布 website 內容，後端與試算表另行管理。以下舊版路徑僅供參考。
+
 # 霓虹狗 V34.7 上架手冊
 
 只選一套版本。V34 是目前開發資料夾，V34.7-RC 是本次快照。保留上一份可用 ZIP 作備份，不必逐版安裝。請勿把 ZIP 覆蓋正在使用的存檔目錄。公開網站只放 website 內的檔案。
@@ -17,7 +22,7 @@
 ## 驗收後再公開
 
 1. 使用獨立正式資料庫與正式部署，設定 website/config.js 的 Production 網址，將非本機的 : "Test" 改成 : "Production"。僅放公開端點，密碼、金鑰、試算表資料均不得放入前端。
-2. 僅將 website 內的內容放在 GitHub Pages 發布來源根目錄，包含 index.html、game.html、admin.html、.nojekyll、assets 和 pet-sprites。維持原有路徑。GitHub 儲存庫 Settings → Pages → Deploy from a branch → 選擇發布分支與 /(root) → Save。使用既有 Actions 流程時沿用該流程。發布前確認素材可公開。
+2. 在 GitHub Desktop 確認 .github/workflows/pages.yml 與 tests/pages.cjs 一起上傳至 main。依本文最上方步驟選 GitHub Actions 並手動執行。請勿選 main 的 /(root)，該目錄放的是 README.md。工作流程會把 website/index.html 發布到 https://rin-qq.github.io/nihonGo/ 。確認 upload 和 deploy 都成功，再以無痕視窗檢查登入表單。
 3. 以無痕視窗驗證首頁、儲存與權限。若有問題先停止寫入，再一起回復相容的網站與 API 版本，避免把新玩家資料直接蓋掉。
 
 [Apps Script 部署說明](https://developers.google.com/apps-script/guides/web) · [GitHub Pages 發布來源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)

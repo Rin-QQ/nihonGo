@@ -101,7 +101,7 @@
         '<a href="game.html">回小屋</a><button data-action="logout" data-args="{}">登出</button>';
       return;
     }
-    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-overlay="hero" title="選擇角色">${sceneIcon("hero", "選擇角色")}</button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${S.coins.toLocaleString()}</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
+    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-overlay="hero" title="選擇角色">${sceneIcon("hero", "選擇角色")}</button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${S.coins.toLocaleString()} SSB</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
   }
   window.layoutRefresh = () => {
     controls();
@@ -453,27 +453,16 @@
       e.returnValue = "";
     }
   });
-  if (page !== "index")
-    call("layoutLive")
-      .then((d) => {
-        live = d.live;
-        if (S) {
-          window.layoutRefresh();
-          if (new URLSearchParams(location.search).has("editor")) start();
-        } else {
-          let timer = setInterval(() => {
-            if (S) {
-              clearInterval(timer);
-              window.layoutRefresh();
-              if (new URLSearchParams(location.search).has("editor")) start();
-            }
-          }, 100);
-        }
-      })
-      .catch((e) => {
-        if ($("#notice"))
-          $("#notice").textContent = "場景設定載入失敗：" + e.message;
-      });
+  // 新版 state 帶回公開配置；舊後端才另外請求一次。
+  window.loadInitialLayout = async (config) => {
+    try {
+      live = config ?? (await call("layoutLive")).live;
+      window.layoutRefresh();
+      if (new URLSearchParams(location.search).has("editor")) start();
+    } catch (e) {
+      if ($("#notice")) $("#notice").textContent = "場景設定載入失敗：" + e.message;
+    }
+  };
   // 按角色載入四方向圖集，下載期間使用原影格。
   const heroSheets = new Map();
   function heroSheet(hero) {
@@ -484,6 +473,7 @@
     }
     return heroSheets.get(hero);
   }
+  if (page === "index") return;
   const frames = new Map();
   for (let i = 0; i < 2; i++)
     for (let r = 0; r < 4; r++)

@@ -31,13 +31,19 @@ async function test() {
   page.on("response", (r) => {
     if (r.status() >= 400) errors.push(r.url());
   });
+  page.on("requestfinished", (r) => {
+    if (r.method() === "POST")
+      console.log("API ms", r.postDataJSON().action, Math.round(r.timing().responseEnd));
+  });
   page.on("request", (r) => {
     if (r.method() === "POST") requests.push(r.postDataJSON().action);
   });
   const url = "http://127.0.0.1:3435/";
   const click = (selector) => page.locator(selector).first().click();
   async function login(name) {
+    const loginStart = performance.now(), firstCall = requests.length;
     await page.goto(url);
+    console.log("Login resources", await page.evaluate(()=>performance.getEntriesByType("resource").length));
     await page.fill("[name=name]", name);
     await page.fill(
       "[name=password]",
@@ -46,9 +52,12 @@ async function test() {
         .trim()
         .split(/\s/)[0],
     );
+    const submit = performance.now();
     await click("[value=login]");
     await page.waitForSelector("#room");
     await page.waitForFunction(() => window.gameVerified);
+    assert.deepEqual(requests.slice(firstCall), ["login", "state"]);
+    console.log(name, "load/submit to verified ms", Math.round(performance.now()-loginStart), Math.round(performance.now()-submit), requests.slice(firstCall));
   }
   if (process.env.BUILD_ATLAS) {
     await page.goto(url);
@@ -404,11 +413,16 @@ async function test() {
   await page.keyboard.down("ArrowRight");
   await page.waitForSelector(".lesson-strip");
   await page.keyboard.up("ArrowRight");
+  const beforeLearn = requests.filter(a => a === "learn").length;
+  await page.evaluate(() => localStorage.setItem("delay", "800"));
+  const firstLesson = performance.now();
   await click("[data-action=learn]");
+  console.log("Local lesson click ms with 800ms API delay", Math.round(performance.now() - firstLesson));
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing"),
   );
   for (let i = 1; i < 5; i++) {
+    assert.equal(requests.filter(a => a === "learn").length, beforeLearn);
     await click("[data-action=learn]");
     await page.waitForFunction(
       () => !document.body.classList.contains("syncing"),
@@ -417,6 +431,9 @@ async function test() {
   await page.keyboard.down("ArrowRight");
   await page.waitForSelector("[data-action=start]");
   await page.keyboard.up("ArrowRight");
+  assert.equal(requests.filter(a => a === "learn").length, beforeLearn + 1);
+  await page.evaluate(() => localStorage.removeItem("delay"));
+  assert.match(await page.locator(".coin-counter").innerText(), /SSB/);
   await click("[data-action=start]");
   await page.waitForSelector("[data-action=answer]");
   await page.screenshot({ path: ".local-battle.png" });
@@ -699,15 +716,24 @@ async function test() {
   await revisitMonster();
   await click("[data-action=start]");
   await page.waitForSelector("[data-action=answer]");
+  const beforeAnswers = requests.filter(a => a === "answer").length;
+  await page.evaluate(() => localStorage.setItem("delay", "800"));
   const greetings = { "こんにちは": "你好", "ありがとう": "謝謝", "おはよう": "早安", "すみません": "不好意思" };
   for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
     const prompt = await page.evaluate(() => S.battle.q.text);
     const key = Object.keys(greetings).find(word => prompt.includes(word));
     assert.ok(key, prompt);
+    const beginAnswer = performance.now();
     await page.getByRole("button", { name: greetings[key], exact: true }).click();
+    if (!i) {
+      assert.equal(requests.filter(a => a === "answer").length, beforeAnswers);
+      console.log("Local answer click ms with 800ms API delay", Math.round(performance.now() - beginAnswer));
+    }
     await page.waitForFunction(() => !document.body.classList.contains("syncing"));
   }
   assert.equal(await page.evaluate(() => encounter), "victory");
+  assert.equal(requests.filter(a => a === "answer").length, beforeAnswers + 1);
+  await page.evaluate(() => localStorage.removeItem("delay"));
   await revisitMonster();
   console.log("同地點逃跑、勝利、回家與折返刷新通過");
   assert.ok((await page.locator(".dialogue").innerText()).includes("打跑小怪或菁英怪可獲得 SSB"));

@@ -135,29 +135,35 @@ function rowKey(n, r) {
     ? JSON.stringify(r.slice(0, 2))
     : String(r[0]);
 }
-function readRows(n) {
+function readRows(n, snapshotRows) {
   let sh = tab("V33_" + n),
     last = sh.getLastRow();
-  return last < 2
+  const rows = last < 2
     ? []
     : sh
         .getRange(2, 1, last - 1, schemas[n].length)
         .getValues()
-        .map((r) => r.map(decode))
-        .filter((r) => r[0] !== "");
+        .map((r) => r.map(decode));
+  // 保留空列，讓同一把鎖內的差異寫入對準實際列號。
+  if (snapshotRows) snapshotRows[n] = rows;
+  return rows.filter((r) => r[0] !== "");
 }
-function writeRows(n, rows) {
+function writeRows(n, rows, snapshotRows) {
+  let changed = false;
   let sh = tab("V33_" + n),
     cols = schemas[n].length,
     last = sh.getLastRow();
   if (!last) {
+    changed = true;
     sh.getRange(1, 1, 1, cols).setValues([schemas[n]]).setFontWeight("bold");
     sh.setFrozenRows(1);
     sh.setColumnWidths(1, cols, 145);
     sh.getRange(1, 1, sh.getMaxRows(), cols).setWrap(true);
   }
   let old =
-      last > 1
+      snapshotRows && snapshotRows.length === last - 1
+        ? snapshotRows
+        : last > 1
         ? sh
             .getRange(2, 1, last - 1, cols)
             .getValues()
@@ -184,9 +190,15 @@ function writeRows(n, rows) {
     )
       continue;
     sh.getRange(i, 1, 1, cols).setValues([encoded]);
+    changed = true;
   }
-  for (const [k, i] of idx)
-    if (!keep.has(k)) sh.getRange(i, 1, 1, cols).clearContent();
+  for (const [k, i] of idx) {
+    if (!keep.has(k)) {
+      sh.getRange(i, 1, 1, cols).clearContent();
+      changed = true;
+    }
+  }
+  return changed;
 }
 function restoreRows(r) {
   let users = {};

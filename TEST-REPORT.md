@@ -1,3 +1,12 @@
+## 對話、戰鬥與管理員測試 · 2026-12-14
+npm.cmd test、node tests/pages.cjs、隔離 Chrome 通過。延遲 800 ms 下首課切換 57 ms、首題預覽 52 ms，五課與四題全對各一次送驗。模擬 doPost 舊題號、重複結算、憑證及版面保護通過。新版 Pages 模擬載入 539 檔，512 圖檔可解碼。本機 3434 已重啟，存檔雜湊不變。僅對公開網站和 API 做 GET。完整範圍及中途失敗見 docs/PERFORMANCE.md。
+
+## Pages 登入入口檢查 · 2026-12-14
+公開根頁與 /website/ 皆 HTTP 200，分別為版本紀錄與登入頁。Apps Script doGet 回傳 Kotonoha API。node tests/pages.cjs 通過。Chrome 攔截請求以本機檔案模擬 /nihonGo/，三入口共載入 538 個檔案，512 個圖檔解碼通過，模擬登入至 game.html 與未授權返回 index.html 通過。未對線上後端送出登入或交易，未發布。
+
+## 本機開發與 GitHub Pages · 2026-12-14
+基準 76de8f5。npm.cmd test 通過。沙箱阻擋 Chrome 連線，改用隔離本機測試後首次家具縮放斷言失敗，重跑 node tests/browser.cjs 全套通過。3434 的 index、game、admin 均回應 HTTP 200。Prettier 解析 Pages YAML 及 node --check website/config.js 通過。未執行遠端工作流程或操作正式資料。
+
 ## V34.18 本機候選版 · 2026-12-14
 npm test 通過，含 tests/regression.cjs 左右單側、封路、向下。node tests/browser.cjs 隔離 Chrome 通過，含三寵左右換邊界線、沙發後重定位、斜行、按住上鍵繞行及放手停止。未部署。
 

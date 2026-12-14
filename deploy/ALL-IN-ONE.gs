@@ -114,14 +114,22 @@ function snapshot() {
     Layouts: layoutData,
   };
 }
-let sessionExpiry;
-function loadAll() {
+let sessionExpiry, loadedRows;
+function loadAll(action) {
+  loadedRows = {};
   let raw = {};
-  if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1")
+  if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
+    // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
+    const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
+      "flee", "kanaAnswer", "kanaStart", "feed", "petWear", "petActive",
+      "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
+    const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
+      ["state", "place"].includes(action) ? ["PlayerAuth"] : []);
     raw = restoreRows(
-      Object.fromEntries(Object.keys(schemas).map((n) => [n, readRows(n)])),
+      Object.fromEntries(Object.keys(schemas).map((n) =>
+        [n, skip.has(n) ? [] : readRows(n, loadedRows)])),
     );
-  else
+  } else
     for (const [n, f] of Object.entries({
       Players: {},
       Products: null,
@@ -155,10 +163,16 @@ function persist() {
         ),
       ),
       next = rowsFrom(snapshot());
-    for (const n of Object.keys(schemas))
-      if (JSON.stringify(old[n]) !== JSON.stringify(next[n]))
-        writeRows(n, next[n]);
-    SpreadsheetApp.flush();
+    const original = loadedRows;
+    loadedRows = null;
+    let changed = false;
+    for (const n of Object.keys(schemas)) {
+      if (original && !Object.hasOwn(original, n)) continue;
+      if (JSON.stringify(old[n]) !== JSON.stringify(next[n])) {
+        if (writeRows(n, next[n], original?.[n])) changed = true;
+      }
+    }
+    if (changed) SpreadsheetApp.flush();
     return;
   }
   let changed = false;
@@ -225,10 +239,11 @@ function doGet() {
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(30000);
     const raw = e.postData.contents;
     assert(raw.length < 3000000, "資料過大");
     const { action: a, data: b = {}, token } = JSON.parse(raw);
+    if (a !== "login" && a !== "register") assert(token, "請先登入");
+    lock.waitLock(30000);
     // 讀取公開場景設定只需驗證工作階段，不載入玩家交易資料。
     if (
       a === "layoutLive" &&
@@ -241,7 +256,7 @@ function doPost(e) {
       const layout = Object.fromEntries(readRows("Layouts"));
       return json({ version: layout.version, live: obj(layout.live, {}) });
     }
-    loadAll();
+    loadAll(a);
     initializeCatalog();
     const v = dispatch(a, b, token);
     persist();
@@ -563,10 +578,12 @@ function state(u) {
         type: u.battle.q.type,
         id: u.battle.q.id,
       },
+      preview: previewDeck(u),
       review: u.battle.review || null,
     },
     items: db.items,
     nextLesson: nextLesson(u),
+    lessonPlan: planLessons(u),
     kanaExtra: u.kanaExtra || 0,
     kanaTotal: 46 + supplement.length,
     lessons: [...lessons, ...supplement].map((l, i) => ({
@@ -1328,14 +1345,16 @@ function dispatch(a, b, token) {
     delete u.room[b.uid];
   }
   if (a === "learn") {
-    assert(
-      Number.isInteger(b.index) &&
-        b.index === nextLesson(u) &&
-        b.index < lessons.length + supplement.length,
-      "課程順序錯誤",
-    );
-    if (b.index >= lessons.length) u.kanaExtra = (u.kanaExtra || 0) + 1;
-    else u.learned++;
+    const indices = b.indices ?? [b.index];
+    assert(Array.isArray(indices) && indices.length > 0 &&
+      indices.length <= (u.kanaPassed ? 1 : 5), "課程數量錯誤");
+    const progress = { ...u };
+    for (const index of indices) {
+      assert(Number.isInteger(index) && index === nextLesson(progress), "課程順序錯誤");
+      advanceLesson(progress, index);
+    }
+    u.learned = progress.learned;
+    if (progress.kanaExtra != null) u.kanaExtra = progress.kanaExtra;
   }
   repairKanaGaps(u.kanaTest);
   if (a === "kanaStart") {
@@ -1369,7 +1388,7 @@ function dispatch(a, b, token) {
     }
   }
   if (a === "bossStart") {
-    assert(u.kanaPassed, "請先通過五十音挑戰");
+    assert(u.admin || u.kanaPassed, "請先通過五十音挑戰");
     assert(!u.battle, "請先結束目前戰鬥");
     assert(bossLevels.includes(b.level), "無效難度");
     u.battle = {
@@ -1382,13 +1401,13 @@ function dispatch(a, b, token) {
     };
   }
   if (a === "start") {
-    assert(u.learned > 0, "先學習第一課");
+    assert(u.admin || u.learned > 0, "先學習第一課");
     if (!u.battle) {
       let kind = b.kind || "小怪";
       assert(["小怪", "中型首領", "N5首領"].includes(kind), "尚未開放");
-      assert(kind === "小怪" || u.learned >= 46, "先完成五十音");
+      assert(u.admin || kind === "小怪" || u.learned >= 46, "先完成五十音");
       assert(
-        kind !== "N5首領" || u.learned === lessons.length,
+        u.admin || kind !== "N5首領" || u.learned === lessons.length,
         "先完成目前課程",
       );
       let max =
@@ -1397,7 +1416,7 @@ function dispatch(a, b, token) {
           : kind === "中型首領"
             ? rules().elite
             : rules().boss;
-      u.battle = { kind, hp: max, max, streak: 0, q: question(u) };
+      u.battle = { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
     }
   }
   if (a === "flee") {
@@ -1411,52 +1430,14 @@ function dispatch(a, b, token) {
     v.q = takeQuestion(u);
   }
   if (a === "answer") {
-    let v = u.battle;
-    assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
-    let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
-    assert(v.q.options.includes(b.answer), "請選擇有效答案");
-    result.feedback = ok
-      ? "答對！"
-      : "正確答案：" +
-        v.q.answer +
-        (v.q.explanation ? "。解析：" + v.q.explanation : "");
-    result.wrong = !ok;
-    v.streak = ok ? v.streak + 1 : 0;
-    if (ok)
-      v.hp = Math.max(
-        0,
-        v.hp -
-          rules().damage *
-            (v.streak >= 5
-              ? rules().five / 100
-              : v.streak >= 3
-                ? rules().triple / 100
-                : 1),
-      );
-    if (!v.hp) {
-      // 保留舊存檔的中型首領識別值，依伺服器戰鬥狀態發放獎勵。
-      const settings = rules();
-      const baseReward = v.level || v.kind === "N5首領"
-        ? settings.bossReward
-        : v.kind === "中型首領"
-          ? settings.eliteReward
-          : settings.reward;
-      const reward = Math.round(
-        baseReward *
-          (1 + (u.pets.filter((p) => p.active).length * settings.bonus) / 100),
-      );
-      u.coins += reward;
-      if (v.kind === "小怪") u.kills++;
-      if (v.level) {
-        if (u.bossWins == null) {
-          u.bossWins = {};
-        }
-        u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
-      }
-      u.battle = null;
-      result.feedback += " 擊敗怪物！+" + reward + " SSB";
-    } else if (ok) v.q = takeQuestion(u);
-    else v.review = result.feedback;
+    // 暫存的連續正答仍按伺服器題序逐題結算。任一筆錯誤即中止整個請求。
+    const prior = b.prior ?? [];
+    assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
+    for (const step of prior) {
+      resolveAnswer(u, step, result);
+      assert(!result.wrong && u.battle, "戰鬥進度已變更");
+    }
+    resolveAnswer(u, b, result);
   }
   let item = db.items.find((i) => i[0] === b.id);
   if (a === "buy") {
@@ -1517,7 +1498,7 @@ function dispatch(a, b, token) {
     u.room[x.uid] = [point.x, point.y];
   }
   if (a === "adopt") {
-    assert(u.kanaPassed && u.pets.length < 3, "需完成五十音且最多三隻");
+    assert((u.admin || u.kanaPassed) && u.pets.length < 3, "需完成五十音且最多三隻");
     assert(
       ["貓", "狗", "豬", "鴨子", "雞", "兔子","小熊"].includes(b.pet) &&
         b.answer ===
@@ -1741,7 +1722,57 @@ function dispatch(a, b, token) {
     }
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
+  if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
   return { ...state(u), ...managementView(u), ...result };
+}
+
+function resolveAnswer(u, b, result) {
+  let v = u.battle;
+  assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
+  let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
+  assert(v.q.options.includes(b.answer), "請選擇有效答案");
+  result.feedback = ok
+    ? "答對！"
+    : "正確答案：" +
+      v.q.answer +
+      (v.q.explanation ? "。解析：" + v.q.explanation : "");
+  result.wrong = !ok;
+  v.streak = ok ? v.streak + 1 : 0;
+  if (ok)
+    v.hp = Math.max(
+      0,
+      v.hp -
+        rules().damage *
+          (v.streak >= 5
+            ? rules().five / 100
+            : v.streak >= 3
+              ? rules().triple / 100
+              : 1),
+    );
+  if (!v.hp) {
+    // 保留舊存檔的中型首領識別值，依伺服器戰鬥狀態發放獎勵。
+    const settings = rules();
+    const baseReward = v.level || v.kind === "N5首領"
+      ? settings.bossReward
+      : v.kind === "中型首領"
+        ? settings.eliteReward
+        : settings.reward;
+    const reward = Math.round(
+      baseReward *
+        (1 + (u.pets.filter((p) => p.active).length * settings.bonus) / 100),
+    );
+    u.coins += reward;
+    if (v.kind === "小怪") u.kills++;
+    if (v.level) {
+      if (u.bossWins == null) {
+        u.bossWins = {};
+      }
+      u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
+    }
+    u.battle = null;
+    result.feedback += " 擊敗怪物！+" + reward + " SSB";
+  } else if (ok) v.q = takeQuestion(u);
+  else v.review = result.feedback;
 }
 
 // V33 row storage. Legacy tabs are never overwritten by migration.
@@ -1881,29 +1912,35 @@ function rowKey(n, r) {
     ? JSON.stringify(r.slice(0, 2))
     : String(r[0]);
 }
-function readRows(n) {
+function readRows(n, snapshotRows) {
   let sh = tab("V33_" + n),
     last = sh.getLastRow();
-  return last < 2
+  const rows = last < 2
     ? []
     : sh
         .getRange(2, 1, last - 1, schemas[n].length)
         .getValues()
-        .map((r) => r.map(decode))
-        .filter((r) => r[0] !== "");
+        .map((r) => r.map(decode));
+  // 保留空列，讓同一把鎖內的差異寫入對準實際列號。
+  if (snapshotRows) snapshotRows[n] = rows;
+  return rows.filter((r) => r[0] !== "");
 }
-function writeRows(n, rows) {
+function writeRows(n, rows, snapshotRows) {
+  let changed = false;
   let sh = tab("V33_" + n),
     cols = schemas[n].length,
     last = sh.getLastRow();
   if (!last) {
+    changed = true;
     sh.getRange(1, 1, 1, cols).setValues([schemas[n]]).setFontWeight("bold");
     sh.setFrozenRows(1);
     sh.setColumnWidths(1, cols, 145);
     sh.getRange(1, 1, sh.getMaxRows(), cols).setWrap(true);
   }
   let old =
-      last > 1
+      snapshotRows && snapshotRows.length === last - 1
+        ? snapshotRows
+        : last > 1
         ? sh
             .getRange(2, 1, last - 1, cols)
             .getValues()
@@ -1930,9 +1967,15 @@ function writeRows(n, rows) {
     )
       continue;
     sh.getRange(i, 1, 1, cols).setValues([encoded]);
+    changed = true;
   }
-  for (const [k, i] of idx)
-    if (!keep.has(k)) sh.getRange(i, 1, 1, cols).clearContent();
+  for (const [k, i] of idx) {
+    if (!keep.has(k)) {
+      sh.getRange(i, 1, 1, cols).clearContent();
+      changed = true;
+    }
+  }
+  return changed;
 }
 function restoreRows(r) {
   let users = {};
@@ -2170,6 +2213,7 @@ function saveQuestion(a, b) {
 
 // 依已學範圍建立題目池，耗盡才重排。答案一律留在伺服器。
 function availableQuestions(user) {
+  user = battleStudent(user);
   const level = user.battle?.level;
   if (level)
     return activeBank(level).map(([text, answer, b, c, d, explanation]) => ({
@@ -2267,6 +2311,41 @@ function takeQuestion(user) {
   const next = battle.queue.shift();
   battle.seen.push(next.text);
   return next;
+}
+
+// 未上課的管理員只在戰鬥取用入門教材，不改帳號的學習進度。
+function battleStudent(user) {
+  return user.admin && !user.learned ? { ...user, learned: 5 } : user;
+}
+
+// 只傳已排定的題面。只有可從公開教材核對的題目才允許本機預覽。
+function previewDeck(user) {
+  const battle = user.battle;
+  if (!battle.queue || battle.review) return [];
+  const pairs = new Map([...lessons, ...supplement].flatMap(l => l.pairs));
+  const preview = [];
+  for (const q of [battle.q, ...battle.queue]) {
+    const match = /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(q.text);
+    if (!match || pairs.get(match[1]) !== q.answer) break;
+    preview.push({ id: q.id, text: q.text, options: q.options, type: q.type });
+  }
+  return preview;
+}
+
+function advanceLesson(progress, index) {
+  if (index >= lessons.length) progress.kanaExtra = (progress.kanaExtra || 0) + 1;
+  else progress.learned++;
+}
+
+function planLessons(user) {
+  const progress = { ...user }, indices = [];
+  while (indices.length < (user.kanaPassed ? 1 : 5)) {
+    const index = nextLesson(progress);
+    if (index == null) break;
+    indices.push(index);
+    advanceLesson(progress, index);
+  }
+  return indices;
 }
 
 // 在副本執行。舊版來源必須完整，拒絕覆寫既有目標資料。

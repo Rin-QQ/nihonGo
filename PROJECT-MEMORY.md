@@ -1,3 +1,12 @@
+## 對話、戰鬥與管理員測試 · 2026-12-14
+依使用者最新要求，局部開發、不產 ZIP。村民、打怪、SSB 與管理員解鎖已在本機修改，見 docs/ACCEPTANCE.md 和 docs/PERFORMANCE.md。未發布。後續逐項追蹤，遵守 AGENTS.md 七項回報。
+
+## Pages 登入入口檢查 · 2026-12-14
+使用者自行以 GitHub Desktop 上傳。2026-12-14 查到公開根頁顯示 README，登入頁位於 /nihonGo/website/。應將 website 內容直接發布在 /nihonGo/，不搬動原始碼。
+
+## 本機開發與 GitHub Pages · 2026-12-14
+依使用者最新指示，正式開發根目錄為 GitHub/nihonGo，沿用原 Git 設定。V34 與歷史封裝僅供比對。保護原始素材，推送、發布及正式資料庫變更均須事先確認。本機啟動與 Pages 流程見 RELEASE.md。
+
 ## V34.18 本機候選版 · 2026-12-14
 玩家要求左行寵物在右側，主角遇家具自動左右繞開。website/companions.js travelPetTick、runtime.css 讓隊伍從背後換邊。website/movement.js 的 furnitureBlocks、prepareRoom、walkAround、slideAroundFurniture 依腳底防碰撞，沙發後方禁入，重疊時找空位。
 

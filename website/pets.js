@@ -10,7 +10,7 @@ function petsView() {
             .join("")}</p></section>`,
       )
       .join("")}</div>${
-      S.kanaPassed && S.pets.length < 3
+      (S.admin || S.kanaPassed) && S.pets.length < 3
         ? `<form id="adopt"><h2>領養挑戰</h2><select name="pet">${Object.keys(petWords).map((n) => `<option>${n}</option>`).join("")}</select><label><span id="adopt-question">貓的日文平假名？</span><select name="answer" required><option value="">請選擇</option>${Object.values(
             petWords,
           )

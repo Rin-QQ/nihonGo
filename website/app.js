@@ -104,6 +104,8 @@ async function act(a, b = {}) {
     $("#notice").textContent = "正在處理，請稍候";
     return;
   }
+  if (a === "learn" && previewLesson(b)) return;
+  if (a === "answer" && previewAnswer(b)) return;
   busy = true;
   $("#notice").textContent = "";
   const pendingNotice = setTimeout(
@@ -112,7 +114,10 @@ async function act(a, b = {}) {
   );
   document.body.classList.add("syncing");
   try {
+    await flushPreviews(a);
     S = await api(a, b);
+    if (a === "learn") pendingLessons.length = 0;
+    if (a === "answer" || a === "flee") pendingAnswers.length = 0;
     feedback = S.feedback || "";
     if (a === "bossStart") {
       overlay = "";
@@ -123,10 +128,11 @@ async function act(a, b = {}) {
     }
     if (a === "learn") {
       if (current?.type === "npc") {
-        (current.lessons ??= []).push(b.index);
+        const completed = b.indices || [b.index];
+        (current.lessons ??= []).push(...completed);
         let recorded = route.events.find((e) => e.id === current.id);
         if (recorded) recorded.lessons = current.lessons;
-        current.count = (current.count || 0) + 1;
+        current.count = (current.count || 0) + completed.length;
         if (recorded) recorded.count = current.count;
       }
       if (
@@ -183,6 +189,7 @@ async function act(a, b = {}) {
     $("#notice").textContent = feedback;
     try {
       S = await api("state");
+      clearPreviews();
       render();
     } catch {}
     $("#notice").textContent = e.message;
@@ -301,7 +308,7 @@ function render() {
     h = `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "平假名、片假名各25題，清音 30、濁音 8、半濁音 4、拗音 8 題，雙向交替並穿插填空，共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p>目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
   }
   if (page === "boss")
-    h = `<h1>JLPT BOSS 挑戰</h1><p>自由選擇難度 · 擊敗首領可獲得 ${S.rules.bossReward ?? S.rules.reward} SSB · 題庫試行版</p><div class="boss-grid">${bosses.map(([level, name, id]) => `<section><img src="assets/source-${id}" alt="${name}"><h2>${level} · ${name}</h2><p>${S.rules.boss} HP · 通關 ${S.bossWins?.[level] || 0} 次</p>${btn("挑戰", "bossStart", { level }, !!S.battle || !S.kanaPassed)}</section>`).join("")}</div>`;
+    h = `<h1>JLPT BOSS 挑戰</h1><p>自由選擇難度 · 擊敗首領可獲得 ${S.rules.bossReward ?? S.rules.reward} SSB · 題庫試行版</p><div class="boss-grid">${bosses.map(([level, name, id]) => `<section><img src="assets/source-${id}" alt="${name}"><h2>${level} · ${name}</h2><p>${S.rules.boss} HP · 通關 ${S.bossWins?.[level] || 0} 次</p>${btn("挑戰", "bossStart", { level }, !!S.battle || (!S.admin && !S.kanaPassed))}</section>`).join("")}</div>`;
   if (page === "shop") h = shopView();
   if (page === "bag") h = bagView();
   if (page === "pets" || page === "character") h = petsView();
@@ -483,10 +490,15 @@ document.addEventListener("click", async (e) => {
       return;
     if (a === "logout") {
       try {
+        if (busy) return;
+        busy = true;
+        await flushPreviews(a);
         await api(a);
         location.href = "index.html";
       } catch (e) {
         $("#notice").textContent = e.message;
+      } finally {
+        busy = false;
       }
       return;
     }
@@ -666,39 +678,39 @@ async function refreshCatalog() {
 window.addEventListener("focus", refreshCatalog);
 
 // V12: pet movement uses independent floor anchors; no player save mutations.
-const petFrames = new Map();
-for (const n of Object.keys(petKeys))
-  for (let f = 0; f < 4; f++) {
-    let im = new Image();
-    const prefix = ["雞", "鴨子", "兔子"].includes(n) ? "clean-" : "petwalk-";
-    im.src = "assets/" + prefix + petKeys[n] + "-" + f;
-    petFrames.set(n + ":" + f, im);
-  }
-for (const n of Object.keys(petKeys))
-  for (let f = 0; f < 4; f++) {
-    let im = new Image();
-    im.src = "assets/petwalk-" + petKeys[n] + "-young-" + f;
-    petFrames.set(n + "-young:" + f, im);
-  }
-for (let i = 0; i < 15; i++)
-  for (let f = 0; f < 4; f++) {
-    let im = new Image();
-    im.src = "assets/wearwalk-" + i + "-" + f;
-    petFrames.set("petwear-" + i + ":" + f, im);
-  }
-const catDirections = new Map();
-for (const [key, prefix] of [
-  ["貓", "petwalk-cat"],
-  ["貓-young", "petwalk-cat-young"],
-  ["petwear-0", "wearwalk-0"],
-])
-  for (let r = 0; r < 4; r++)
+const petFrames = new Map(), catDirections = new Map();
+if (page !== "index") {
+  for (const n of Object.keys(petKeys))
     for (let f = 0; f < 4; f++) {
       let im = new Image();
-      im.src = "assets/" + prefix + "-dir" + r + "-" + f;
-      catDirections.set(key + ":" + r + ":" + f, im);
+      const prefix = ["雞", "鴨子", "兔子"].includes(n) ? "clean-" : "petwalk-";
+      im.src = "assets/" + prefix + petKeys[n] + "-" + f;
+      petFrames.set(n + ":" + f, im);
     }
-
+  for (const n of Object.keys(petKeys))
+    for (let f = 0; f < 4; f++) {
+      let im = new Image();
+      im.src = "assets/petwalk-" + petKeys[n] + "-young-" + f;
+      petFrames.set(n + "-young:" + f, im);
+    }
+  for (let i = 0; i < 15; i++)
+    for (let f = 0; f < 4; f++) {
+      let im = new Image();
+      im.src = "assets/wearwalk-" + i + "-" + f;
+      petFrames.set("petwear-" + i + ":" + f, im);
+    }
+  for (const [key, prefix] of [
+    ["貓", "petwalk-cat"],
+    ["貓-young", "petwalk-cat-young"],
+    ["petwear-0", "wearwalk-0"],
+  ])
+    for (let r = 0; r < 4; r++)
+      for (let f = 0; f < 4; f++) {
+        let im = new Image();
+        im.src = "assets/" + prefix + "-dir" + r + "-" + f;
+        catDirections.set(key + ":" + r + ":" + f, im);
+      }
+}
 window.addEventListener("DOMContentLoaded", () => {
   if (page !== "index") {
     let cached = readGameCache();
@@ -710,11 +722,12 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   }
   if (page !== "index")
-    api("state")
+    api("state", { withLayout: true })
       .then((v) => {
         S = v;
         loadRoute();
         render();
+        window.loadInitialLayout?.(v.liveLayout);
       })
       .catch((e) => {
         if (e.message === "請先登入") {

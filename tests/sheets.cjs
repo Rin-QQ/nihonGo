@@ -2,6 +2,7 @@
 const vm = require("node:vm"),
   assert = require("node:assert/strict"),
   crypto = require("node:crypto");
+const io = { reads: 0, writes: 0, flushes: 0 };
 class Sheet {
   rows = [];
   getLastRow() {
@@ -16,6 +17,7 @@ class Sheet {
     const rows = this.rows;
     return {
       setValues(values) {
+        io.writes++;
         for (const [index, row] of values.entries()) {
           assert.equal(row.length, width);
           rows[start - 1 + index] = row.map((v) =>
@@ -25,6 +27,7 @@ class Sheet {
         return this;
       },
       getValues() {
+        io.reads++;
         return rows.slice(start - 1, start - 1 + count);
       },
       setWrap() {},
@@ -44,14 +47,29 @@ const book = {
   insertSheet: (n) => (sheets[n] = new Sheet()),
 };
 const ctx = vm.createContext({
-  SpreadsheetApp: { openById: () => book, flush() {} },
+  SpreadsheetApp: {
+    openById: () => book,
+    flush() {
+      io.flushes++;
+    },
+  },
   PropertiesService: {
     getScriptProperties: () => ({
       getProperty: (n) => props[n],
       setProperty: (n, v) => (props[n] = v),
     }),
   },
-  LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+  LockService: {
+    getScriptLock: () => ({
+      waitLock() {},
+      hasLock: () => true,
+      releaseLock() {},
+    }),
+  },
+  ContentService: {
+    MimeType: { JSON: "json" },
+    createTextOutput: (text) => ({ setMimeType: () => JSON.parse(text) }),
+  },
   Utilities: {
     getUuid: crypto.randomUUID,
     formatDate: () => "2026-12-14",
@@ -86,6 +104,73 @@ assert.equal(run("db.users.legacy.room[db.users.legacy.bag[0].uid][1]"), 85);
 run("dispatch('nameHouse',{name:'花園'},issued);persist();loadAll()");
 assert.equal(run("db.users.legacy.houseName"), "花園");
 assert.equal(JSON.stringify(sheets.Players), before);
+function measure(action, data) {
+  io.reads = io.writes = io.flushes = 0;
+  const start = performance.now();
+  run(
+    `loadAll('${action}');initializeCatalog();dispatch('${action}',${data},sessionKey);persist()`,
+  );
+  console.log(
+    action,
+    "simulated ms",
+    (performance.now() - start).toFixed(2),
+    io,
+  );
+}
+run("let sessionKey = ''");
+measure("login", "{name:'legacy',password:pass}");
+run("sessionKey = issued");
+const protectedRows = JSON.stringify([
+  sheets.V33_PlayerAuth,
+  sheets.V33_Layouts,
+]);
+measure("state", "{}");
+assert.equal(io.flushes, 0);
+measure("place", "{uid:db.users.legacy.bag[0].uid,x:41,y:85}");
+measure("learn", "{index:0}");
+measure("start", "{}");
+measure("answer", "db.users.legacy.battle.q");
+assert.equal(
+  JSON.stringify([sheets.V33_PlayerAuth, sheets.V33_Layouts]),
+  protectedRows,
+);
+assert.equal(
+  run("loadAll();dispatch('login',{name:'legacy',password:pass},'').name"),
+  "legacy",
+);
+// 用實際 doPost 驗證失敗時不寫入中間傷害，重送已結算的題目也不再加錢。
+function post(action, data = {}) {
+  ctx.body = JSON.stringify({ action, data, token: run("sessionKey") });
+  return run("doPost({postData:{contents:body}})");
+}
+post("flee");
+assert.equal(post("learn", { indices: [1, 2, 3, 4, 5] }).learned, 6);
+assert.ok(post("learn", { indices: [6, 8] }).error);
+assert.equal(post("state").learned, 6);
+const round = post("start");
+assert.ok(round.battle.preview.length >= 4);
+assert.ok(round.battle.preview.every((q) => !("answer" in q)));
+const answers = run(`[db.users.legacy.battle.q,...db.users.legacy.battle.queue]
+  .slice(0,4).map(({id,answer})=>({id,answer}))`);
+const batch = {
+  ...answers[3],
+  prior: answers.slice(0, 3),
+  coins: 900000,
+  damage: 9000,
+};
+assert.ok(post("answer", { ...batch, id: "expired" }).error);
+assert.equal(post("state").battle.hp, round.battle.hp);
+const victory = post("answer", batch);
+assert.equal(victory.coins, round.coins + 100);
+assert.ok(post("answer", batch).error);
+assert.equal(post("state").coins, victory.coins);
+assert.deepEqual(
+  JSON.stringify([sheets.V33_PlayerAuth, sheets.V33_Layouts]),
+  protectedRows,
+);
+console.log(
+  "PASS validated batch, stale ID rollback, replay rejection, protected rows",
+);
 sheets.V33_PlayerAuth.rows.pop();
 assert.throws(() => run("migrateV34()"));
 console.log(

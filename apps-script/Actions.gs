@@ -109,14 +109,16 @@ function dispatch(a, b, token) {
     delete u.room[b.uid];
   }
   if (a === "learn") {
-    assert(
-      Number.isInteger(b.index) &&
-        b.index === nextLesson(u) &&
-        b.index < lessons.length + supplement.length,
-      "課程順序錯誤",
-    );
-    if (b.index >= lessons.length) u.kanaExtra = (u.kanaExtra || 0) + 1;
-    else u.learned++;
+    const indices = b.indices ?? [b.index];
+    assert(Array.isArray(indices) && indices.length > 0 &&
+      indices.length <= (u.kanaPassed ? 1 : 5), "課程數量錯誤");
+    const progress = { ...u };
+    for (const index of indices) {
+      assert(Number.isInteger(index) && index === nextLesson(progress), "課程順序錯誤");
+      advanceLesson(progress, index);
+    }
+    u.learned = progress.learned;
+    if (progress.kanaExtra != null) u.kanaExtra = progress.kanaExtra;
   }
   repairKanaGaps(u.kanaTest);
   if (a === "kanaStart") {
@@ -150,7 +152,7 @@ function dispatch(a, b, token) {
     }
   }
   if (a === "bossStart") {
-    assert(u.kanaPassed, "請先通過五十音挑戰");
+    assert(u.admin || u.kanaPassed, "請先通過五十音挑戰");
     assert(!u.battle, "請先結束目前戰鬥");
     assert(bossLevels.includes(b.level), "無效難度");
     u.battle = {
@@ -163,13 +165,13 @@ function dispatch(a, b, token) {
     };
   }
   if (a === "start") {
-    assert(u.learned > 0, "先學習第一課");
+    assert(u.admin || u.learned > 0, "先學習第一課");
     if (!u.battle) {
       let kind = b.kind || "小怪";
       assert(["小怪", "中型首領", "N5首領"].includes(kind), "尚未開放");
-      assert(kind === "小怪" || u.learned >= 46, "先完成五十音");
+      assert(u.admin || kind === "小怪" || u.learned >= 46, "先完成五十音");
       assert(
-        kind !== "N5首領" || u.learned === lessons.length,
+        u.admin || kind !== "N5首領" || u.learned === lessons.length,
         "先完成目前課程",
       );
       let max =
@@ -178,7 +180,7 @@ function dispatch(a, b, token) {
           : kind === "中型首領"
             ? rules().elite
             : rules().boss;
-      u.battle = { kind, hp: max, max, streak: 0, q: question(u) };
+      u.battle = { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
     }
   }
   if (a === "flee") {
@@ -192,52 +194,14 @@ function dispatch(a, b, token) {
     v.q = takeQuestion(u);
   }
   if (a === "answer") {
-    let v = u.battle;
-    assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
-    let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
-    assert(v.q.options.includes(b.answer), "請選擇有效答案");
-    result.feedback = ok
-      ? "答對！"
-      : "正確答案：" +
-        v.q.answer +
-        (v.q.explanation ? "。解析：" + v.q.explanation : "");
-    result.wrong = !ok;
-    v.streak = ok ? v.streak + 1 : 0;
-    if (ok)
-      v.hp = Math.max(
-        0,
-        v.hp -
-          rules().damage *
-            (v.streak >= 5
-              ? rules().five / 100
-              : v.streak >= 3
-                ? rules().triple / 100
-                : 1),
-      );
-    if (!v.hp) {
-      // 保留舊存檔的中型首領識別值，依伺服器戰鬥狀態發放獎勵。
-      const settings = rules();
-      const baseReward = v.level || v.kind === "N5首領"
-        ? settings.bossReward
-        : v.kind === "中型首領"
-          ? settings.eliteReward
-          : settings.reward;
-      const reward = Math.round(
-        baseReward *
-          (1 + (u.pets.filter((p) => p.active).length * settings.bonus) / 100),
-      );
-      u.coins += reward;
-      if (v.kind === "小怪") u.kills++;
-      if (v.level) {
-        if (u.bossWins == null) {
-          u.bossWins = {};
-        }
-        u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
-      }
-      u.battle = null;
-      result.feedback += " 擊敗怪物！+" + reward + " SSB";
-    } else if (ok) v.q = takeQuestion(u);
-    else v.review = result.feedback;
+    // 暫存的連續正答仍按伺服器題序逐題結算。任一筆錯誤即中止整個請求。
+    const prior = b.prior ?? [];
+    assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
+    for (const step of prior) {
+      resolveAnswer(u, step, result);
+      assert(!result.wrong && u.battle, "戰鬥進度已變更");
+    }
+    resolveAnswer(u, b, result);
   }
   let item = db.items.find((i) => i[0] === b.id);
   if (a === "buy") {
@@ -298,7 +262,7 @@ function dispatch(a, b, token) {
     u.room[x.uid] = [point.x, point.y];
   }
   if (a === "adopt") {
-    assert(u.kanaPassed && u.pets.length < 3, "需完成五十音且最多三隻");
+    assert((u.admin || u.kanaPassed) && u.pets.length < 3, "需完成五十音且最多三隻");
     assert(
       ["貓", "狗", "豬", "鴨子", "雞", "兔子","小熊"].includes(b.pet) &&
         b.answer ===
@@ -522,5 +486,55 @@ function dispatch(a, b, token) {
     }
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
+  if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
   return { ...state(u), ...managementView(u), ...result };
+}
+
+function resolveAnswer(u, b, result) {
+  let v = u.battle;
+  assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
+  let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
+  assert(v.q.options.includes(b.answer), "請選擇有效答案");
+  result.feedback = ok
+    ? "答對！"
+    : "正確答案：" +
+      v.q.answer +
+      (v.q.explanation ? "。解析：" + v.q.explanation : "");
+  result.wrong = !ok;
+  v.streak = ok ? v.streak + 1 : 0;
+  if (ok)
+    v.hp = Math.max(
+      0,
+      v.hp -
+        rules().damage *
+          (v.streak >= 5
+            ? rules().five / 100
+            : v.streak >= 3
+              ? rules().triple / 100
+              : 1),
+    );
+  if (!v.hp) {
+    // 保留舊存檔的中型首領識別值，依伺服器戰鬥狀態發放獎勵。
+    const settings = rules();
+    const baseReward = v.level || v.kind === "N5首領"
+      ? settings.bossReward
+      : v.kind === "中型首領"
+        ? settings.eliteReward
+        : settings.reward;
+    const reward = Math.round(
+      baseReward *
+        (1 + (u.pets.filter((p) => p.active).length * settings.bonus) / 100),
+    );
+    u.coins += reward;
+    if (v.kind === "小怪") u.kills++;
+    if (v.level) {
+      if (u.bossWins == null) {
+        u.bossWins = {};
+      }
+      u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
+    }
+    u.battle = null;
+    result.feedback += " 擊敗怪物！+" + reward + " SSB";
+  } else if (ok) v.q = takeQuestion(u);
+  else v.review = result.feedback;
 }

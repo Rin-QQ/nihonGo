@@ -1,5 +1,6 @@
 // 依已學範圍建立題目池，耗盡才重排。答案一律留在伺服器。
 function availableQuestions(user) {
+  user = battleStudent(user);
   const level = user.battle?.level;
   if (level)
     return activeBank(level).map(([text, answer, b, c, d, explanation]) => ({
@@ -97,4 +98,39 @@ function takeQuestion(user) {
   const next = battle.queue.shift();
   battle.seen.push(next.text);
   return next;
+}
+
+// 未上課的管理員只在戰鬥取用入門教材，不改帳號的學習進度。
+function battleStudent(user) {
+  return user.admin && !user.learned ? { ...user, learned: 5 } : user;
+}
+
+// 只傳已排定的題面。只有可從公開教材核對的題目才允許本機預覽。
+function previewDeck(user) {
+  const battle = user.battle;
+  if (!battle.queue || battle.review) return [];
+  const pairs = new Map([...lessons, ...supplement].flatMap(l => l.pairs));
+  const preview = [];
+  for (const q of [battle.q, ...battle.queue]) {
+    const match = /^「(.+)」的(?:羅馬拼音|中文意思)是？$/.exec(q.text);
+    if (!match || pairs.get(match[1]) !== q.answer) break;
+    preview.push({ id: q.id, text: q.text, options: q.options, type: q.type });
+  }
+  return preview;
+}
+
+function advanceLesson(progress, index) {
+  if (index >= lessons.length) progress.kanaExtra = (progress.kanaExtra || 0) + 1;
+  else progress.learned++;
+}
+
+function planLessons(user) {
+  const progress = { ...user }, indices = [];
+  while (indices.length < (user.kanaPassed ? 1 : 5)) {
+    const index = nextLesson(progress);
+    if (index == null) break;
+    indices.push(index);
+    advanceLesson(progress, index);
+  }
+  return indices;
 }

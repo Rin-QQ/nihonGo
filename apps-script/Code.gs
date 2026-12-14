@@ -83,14 +83,22 @@ function snapshot() {
     Layouts: layoutData,
   };
 }
-let sessionExpiry;
-function loadAll() {
+let sessionExpiry, loadedRows;
+function loadAll(action) {
+  loadedRows = {};
   let raw = {};
-  if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1")
+  if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
+    // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
+    const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
+      "flee", "kanaAnswer", "kanaStart", "feed", "petWear", "petActive",
+      "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
+    const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
+      ["state", "place"].includes(action) ? ["PlayerAuth"] : []);
     raw = restoreRows(
-      Object.fromEntries(Object.keys(schemas).map((n) => [n, readRows(n)])),
+      Object.fromEntries(Object.keys(schemas).map((n) =>
+        [n, skip.has(n) ? [] : readRows(n, loadedRows)])),
     );
-  else
+  } else
     for (const [n, f] of Object.entries({
       Players: {},
       Products: null,
@@ -124,10 +132,16 @@ function persist() {
         ),
       ),
       next = rowsFrom(snapshot());
-    for (const n of Object.keys(schemas))
-      if (JSON.stringify(old[n]) !== JSON.stringify(next[n]))
-        writeRows(n, next[n]);
-    SpreadsheetApp.flush();
+    const original = loadedRows;
+    loadedRows = null;
+    let changed = false;
+    for (const n of Object.keys(schemas)) {
+      if (original && !Object.hasOwn(original, n)) continue;
+      if (JSON.stringify(old[n]) !== JSON.stringify(next[n])) {
+        if (writeRows(n, next[n], original?.[n])) changed = true;
+      }
+    }
+    if (changed) SpreadsheetApp.flush();
     return;
   }
   let changed = false;
@@ -194,10 +208,11 @@ function doGet() {
 function doPost(e) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(30000);
     const raw = e.postData.contents;
     assert(raw.length < 3000000, "資料過大");
     const { action: a, data: b = {}, token } = JSON.parse(raw);
+    if (a !== "login" && a !== "register") assert(token, "請先登入");
+    lock.waitLock(30000);
     // 讀取公開場景設定只需驗證工作階段，不載入玩家交易資料。
     if (
       a === "layoutLive" &&
@@ -210,7 +225,7 @@ function doPost(e) {
       const layout = Object.fromEntries(readRows("Layouts"));
       return json({ version: layout.version, live: obj(layout.live, {}) });
     }
-    loadAll();
+    loadAll(a);
     initializeCatalog();
     const v = dispatch(a, b, token);
     persist();

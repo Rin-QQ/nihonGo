@@ -30,10 +30,23 @@ function regression() {
   const adminToken = issued;
   db.users.manager.admin = true;
   const admin = (action, data = {}) => dispatch(action, data, adminToken);
+  // 管理員不用改成已畢業，仍須驗證領養答案與交易。
+  check.throws(() => admin("adopt", { pet: "貓", answer: "いぬ" }));
+  check.equal(admin("adopt", { pet: "貓", answer: "ねこ" }).pets.length, 1);
+  check.ok(admin("bossStart", { level: "N5" }).battle);
+  admin("flee");
+  check.ok(admin("start", { kind: "中型首領" }).battle);
+  check.equal(admin("flee").learned, 0);
+  check.equal(admin("state").kanaPassed, false);
+  check.throws(() => admin("buy", { id: "missing" }));
   dispatch("register", { name: "traveler", password }, "");
   const token = issued;
   const player = db.users.traveler;
   const play = (action, data = {}) => dispatch(action, data, token);
+  check.throws(() => play("adopt", { pet: "貓", answer: "ねこ", admin: true }));
+  check.throws(() => play("bossStart", { level: "N5", admin: true }));
+  check.throws(() => play("learn", { indices: [0, 2] }));
+  check.equal(player.learned, 0);
   check.throws(() => dispatch("register", { name: "traveler", password }, ""));
   check.throws(() => play("adminRules", {}));
   check.throws(() => play("layoutPublish"));
@@ -299,6 +312,7 @@ console.log(
 
 // 檢查每個既有情境的氣泡、雙方發言與逐句提示。
 const view = vm.createContext({
+  window: { addEventListener() {} },
   document: { addEventListener() {} },
   S: { lessons: vm.runInContext("lessons", ctx) },
   current: { id: 1 },
@@ -306,7 +320,7 @@ const view = vm.createContext({
   assert,
 });
 vm.runInContext(
-  ["lessons", "learn"]
+  ["lessons", "preview", "learn"]
     .map((n) => require("node:fs").readFileSync("website/" + n + ".js", "utf8"))
     .join("\n") +
     `

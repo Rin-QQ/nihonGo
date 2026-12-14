@@ -262,7 +262,7 @@ function tick(t) {
       if (dir > 0 && position >= route.next) {
         let previous = route.events.at(-1);
         let type =
-          S.learned >= 5 && previous?.type === "npc" ? "monster" : "npc";
+          (S.admin || S.learned >= 5) && previous?.type === "npc" ? "monster" : "npc";
         if (type === "monster") route.reviewed = S.learned;
         route.events.push({
           id: route.next,

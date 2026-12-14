@@ -37,10 +37,12 @@ function state(u) {
         type: u.battle.q.type,
         id: u.battle.q.id,
       },
+      preview: previewDeck(u),
       review: u.battle.review || null,
     },
     items: db.items,
     nextLesson: nextLesson(u),
+    lessonPlan: planLessons(u),
     kanaExtra: u.kanaExtra || 0,
     kanaTotal: 46 + supplement.length,
     lessons: [...lessons, ...supplement].map((l, i) => ({

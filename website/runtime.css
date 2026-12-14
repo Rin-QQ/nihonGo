@@ -39,8 +39,11 @@ body:is([data-page="home"], [data-page="world"]) #notice {
 #notice:empty {
   display: none !important;
 }
-body.slow-action .coin-counter::after {
-  content: " · 同步中";
+body.slow-action #notice:empty {
+  display: block !important;
+}
+body.slow-action #notice:empty::after {
+  content: "處理中…";
   font-size: 0.6em;
 }
 body[data-page="world"]:has(.dialogue) .travel-hint {
