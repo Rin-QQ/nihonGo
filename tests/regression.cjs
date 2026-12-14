@@ -1,0 +1,397 @@
+const assert = require("node:assert/strict"),
+  vm = require("node:vm"),
+  crypto = require("node:crypto");
+const ctx = vm.createContext({
+  assertTest: assert,
+  Utilities: {
+    getUuid: crypto.randomUUID,
+    formatDate: () => "2026-12-14",
+    computeHmacSha256Signature: (s, k) => [
+      ...crypto.createHmac("sha256", k).update(s).digest(),
+    ],
+  },
+  PropertiesService: {
+    getScriptProperties: () => ({ getProperty: () => "test" }),
+  },
+});
+vm.runInContext(
+  require("../build.cjs") + "\n(" + regression.toString() + ")()",
+  ctx,
+);
+function regression() {
+  const check = assertTest;
+  db = INITIAL();
+  sessions = new Map();
+  sessionExpiry = new Map();
+  layoutData = { live: {}, draft: {}, version: 0, history: [] };
+  initializeCatalog();
+  const password = crypto.randomUUID();
+  dispatch("register", { name: "manager", password }, "");
+  const adminToken = issued;
+  db.users.manager.admin = true;
+  const admin = (action, data = {}) => dispatch(action, data, adminToken);
+  dispatch("register", { name: "traveler", password }, "");
+  const token = issued;
+  const player = db.users.traveler;
+  const play = (action, data = {}) => dispatch(action, data, token);
+  check.throws(() => dispatch("register", { name: "traveler", password }, ""));
+  check.throws(() => play("adminRules", {}));
+  check.throws(() => play("layoutPublish"));
+  check.throws(() => play("place", { uid: "invalid", x: 20, y: 80 }));
+  check.throws(() => play("buy", { id: "missing" }));
+  check.throws(() => play("buy", { id: "rug" }));
+  admin("adminAdjust", { name: player.name, kind: "coins", delta: 5000 });
+  const order = { id: "rug", requestId: "same" };
+  play("buy", order);
+  check.throws(() => play("buy", order));
+  const uid = player.bag[0].uid;
+  play("place", { uid, x: -1, y: 10 });
+  check.equal(player.room[uid][1], 86.5);
+  const change = { uid, angle: -35, scale: 125 };
+  play("transformFurniture", change);
+  check.equal(player.bag[0].angle, -35);
+  check.equal(player.bag[0].scale, 125);
+  check.throws(() => play("transformFurniture", { ...change, scale: 201 }));
+  check.throws(() => play("transformFurniture", { ...change, angle: 181 }));
+  play("lockFurniture", { uid });
+  check.throws(() => play("transformFurniture", change));
+  check.throws(() => play("place", { uid, x: 4, y: 90 }));
+  play("lockFurniture", { uid });
+  admin("layoutDraft", {
+    config: { "home:rug-bounds": { x: 15, y: 77, sx: 5, sy: 2 } },
+  });
+  admin("layoutPublish");
+  play("place", { uid, x: 95, y: 60 });
+  check.equal(player.room[uid][0], 65);
+  check.equal(player.room[uid][1], 78.84);
+  admin("layoutRestore", { version: 0 });
+  play("unplace", { uid });
+  const balance = player.coins;
+  play("sell", { uid });
+  check.equal(
+    player.coins,
+    balance + Math.floor(db.items.find((p) => p[0] === "rug")[2] * 0.8),
+  );
+  play("learn", { index: 0 });
+  play("start");
+  const first = player.battle.q;
+  play("answer", { id: first.id, answer: first.answer });
+  check.notEqual(player.battle.q.text, first.text);
+  check.throws(() => play("answer", { id: first.id, answer: first.answer }));
+  const wrong = player.battle.q;
+  const review = play("answer", {
+    id: wrong.id,
+    answer: wrong.options.find((x) => x !== wrong.answer),
+  });
+  check.ok(review.feedback.includes(wrong.answer));
+  check.equal(player.battle.streak, 0);
+  play("nextQuestion", { id: wrong.id });
+  play("flee");
+  for (let index = 1; index < 46; index++) play("learn", { index });
+  play("kanaStart");
+  const oldTest = {index:15,score:11,questions:Array(15).fill(null).concat([
+    {id:"old1",text:"さ（　）すせそ　空格填什麼？",answer:"し",options:["そ","さ","す","し"]},
+    {id:"old2",text:"サシ（　）セソ　空格填什麼？",answer:"ス",options:["サ","シ","ス","ソ"]}
+  ])};
+  repairKanaGaps(oldTest);
+  check.equal(oldTest.index,15);
+  check.equal(oldTest.score,11);
+  for (const q of oldTest.questions.slice(15)) {
+    check.equal(new Set(q.options).size,4);
+    check.ok(q.options.includes(q.answer));
+    check.ok(q.options.every(o=>!q.text.includes(o)));
+  }
+  const exam = player.kanaTest.questions;
+  for (let run = 0; run < 100; run++) {
+    const sample = graduationQuestions();
+    check.equal(sample.filter((q) => q.script === 0).length, 25);
+    for (let i = 0; i < 4; i++)
+      check.equal(sample.filter((q) => q.type === i).length, [30, 8, 4, 8][i]);
+    const mixed = sample.filter((q) => q.mode !== "gap");
+    check.equal(mixed.length, 44);
+    mixed.forEach((q, i) => check.equal(q.mode, i % 2 ? "kana" : "romaji"));
+    for (const q of sample) {
+      check.equal(new Set(q.options).size, 4);
+      check.ok(q.options.includes(q.answer));
+      if (q.type === 3) {
+        const rows = kanaGroups[3];
+        const find = (v) =>
+          rows.find((r) => r[q.mode === "kana" ? q.script : 2] === v);
+        const mark = (v) =>
+          find(v)[0]
+            .normalize("NFD")
+            .match(/[\u3099\u309a]/)?.[0] || "";
+        const same = q.options.filter((v) => mark(v) === mark(q.answer));
+        check.equal(same.length, mark(q.answer) === "\u309a" ? 3 : 4);
+      }
+      if (q.mode === "gap") {
+        const row = q.text.replace("（　）", q.answer).split("　")[0];
+        check.ok((q.script ? kata : kana).includes(row));
+        check.ok(q.options.every((o) => o === q.answer || !row.includes(o)));
+      } else if (q.mode === "kana") {
+        const matches = kanaGroups[q.type].filter(
+          (r) => r[2] === q.text.split(" ")[0],
+        );
+        check.equal(matches.length, 1);
+        check.equal(matches[0][q.script], q.answer);
+      }
+    }
+  }
+  check.equal(supplement.length, 61);
+  check.equal(nextLesson(player), lessons.length);
+  play("learn", { index: nextLesson(player) });
+  check.equal(player.kanaExtra, 1);
+  for (let i = 1; i < supplement.length; i++)
+    play("learn", { index: nextLesson(player) });
+  check.equal(nextLesson(player), null);
+  check.equal(player.kanaExtra, 61);
+  check.equal(exam.length, 50);
+  check.equal(exam.filter((q) => q.script === 0).length, 25);
+  for (const q of exam) {
+    check.equal(new Set(q.options).size, 4);
+    play("kanaAnswer", { id: q.id, answer: q.answer });
+  }
+  check.ok(player.kanaPassed);
+  play("adopt", { pet: "貓", answer: "ねこ" });
+  play("petActive", { index: 0 });
+  play("namePet", { index: 0, name: "小花" });
+  for (let i = 0; i < 3; i++) {
+    play("buy", { id: "food" });
+    play("feed", { index: 0 });
+  }
+  check.equal(player.pets[0].feeds, 3);
+  const wear = db.items.find((i) => i[6] === "貓");
+  play("buy", { id: wear[0] });
+  play("petWear", { id: wear[0], index: 0 });
+  check.throws(()=>play("adopt",{pet:"小熊",answer:"ねこ"}));
+  play("adopt",{pet:"小熊",answer:"くま"});
+  play("namePet",{index:1,name:"栗子"});
+  play("buy",{id:"petwear-14"});
+  check.throws(()=>play("petWear",{id:"petwear-14",index:1}));
+  for(let j=0;j<3;j++){
+    play("buy",{id:"food"});
+    play("feed",{index:1});
+  }
+  play("petWear",{id:"petwear-14",index:1});
+  play("petActive",{index:1});
+  check.equal(player.pets[1].wear,"petwear-14");
+  check.equal(player.pets[1].nickname,"栗子");
+  check.ok(player.pets[1].active);
+  play("nameHouse", { name: "庭院" });
+  play("look", { hero: "0", clothes: "基本服" });
+  for (const kind of ["小怪", "中型首領", ...bossLevels]) {
+    const boss = bossLevels.includes(kind);
+    if (boss) play("bossStart", { level: kind });
+    else play("start", { kind });
+    const texts = new Set(),
+      before = player.coins;
+    const size = new Set(availableQuestions(player).map((q) => q.text)).size;
+    let n = 0,
+      last;
+    while (player.battle && n < 55) {
+      const q = player.battle.q;
+      check.equal(new Set(q.options).size, 4);
+      if (n < size) check.ok(!texts.has(q.text));
+      texts.add(q.text);
+      last = { id: q.id, answer: q.answer };
+      play("answer", last);
+      n++;
+      if (n === 3) check.equal(player.battle.hp, player.battle.max - 70);
+      if (n === 5 && player.battle)
+        check.equal(player.battle.hp, player.battle.max - 140);
+    }
+    check.equal(player.coins, before + (boss ? 1100 : kind === "中型首領" ? 165 : 110));
+    check.throws(() => play("answer", last));
+  }
+  const row = {
+    prompt: "あ",
+    answer: "a",
+    option2: "i",
+    option3: "u",
+    option4: "e",
+    lesson: 0,
+  };
+  admin("adminImport", { rows: [row] });
+  check.throws(() =>
+    admin("adminImport", { rows: [{ ...row, option2: "a" }] }),
+  );
+  admin("adminToggleQuestion", { id: db.extra[0].id });
+  check.ok(db.extra[0].disabled);
+  admin("adminLesson", { index: 1, note: "測試" });
+  check.equal(play("state").lessons[1].note, "測試");
+  check.equal(rules().eliteReward,150);
+  check.throws(()=>admin("adminRules",{...rules(),eliteReward:0}));
+  check.equal(rules().bossReward,1000);
+  check.throws(()=>admin("adminRules",{...rules(),bossReward:-1}));
+  admin("adminRules",{...rules(),eliteReward:200,bossReward:1200});
+  const bossBefore=player.coins;
+  play("bossStart",{level:"N5"});
+  while(player.battle){
+    const q=player.battle.q;
+    play("answer",{id:q.id,answer:q.answer});
+  }
+  check.equal(player.coins,bossBefore+1320);
+  check.equal(rules().reward,100);
+  const prior=player.coins;
+  play("start",{kind:"中型首領"});
+  while(player.battle){
+    const q=player.battle.q;
+    play("answer",{id:q.id,answer:q.answer});
+  }
+  check.equal(player.coins,prior+220);
+  admin("adminDefaults",{});
+  check.equal(rules().bossReward,1000);
+  check.equal(rules().eliteReward,150);
+  admin("adminRules", { ...rules(), normal: 110 });
+  check.equal(play("start").battle.hp, 110);
+  play("flee");
+  const rows = rowsFrom(snapshot());
+  const cells = Object.fromEntries(
+    Object.entries(rows).map(([name, values]) => [
+      name,
+      values.map((row) => row.map(cell).map(decode)),
+    ]),
+  );
+  verifyRows(rows, cells);
+  const restored = restoreRows(cells);
+  check.equal(restored.Players.traveler.pets[0].wear, wear[0]);
+  check.equal(restored.Players.traveler.password, player.password);
+  cells.PlayerAuth.pop();
+  check.throws(() => verifyRows(rows, cells));
+  const name = player.name;
+  admin("adminDisable", { name });
+  check.throws(() => play("state"));
+  check.throws(() => dispatch("login", { name, password }, ""));
+  admin("adminEnable", { name });
+  const updated = crypto.randomUUID();
+  admin("adminReset", { name, password: updated });
+  check.throws(() => dispatch("login", { name, password }, ""));
+  dispatch("login", { name, password: updated }, "");
+  sessionExpiry.set(issued, 0);
+  check.throws(() => dispatch("state", {}, issued));
+  // 新帳號直接應試，驗證門檻、保留實際研習數和舊 N5 課號。
+  dispatch("register", { name: "early", password }, "");
+  const early = issued;
+  for (const score of [44, 45]) {
+    dispatch("kanaStart", {}, early);
+    const qs = db.users.early.kanaTest.questions;
+    for (const [i, q] of qs.entries()) {
+      const answer =
+        i < score ? q.answer : q.options.find((a) => a !== q.answer);
+      dispatch("kanaAnswer", { id: q.id, answer }, early);
+    }
+    check.equal(!!db.users.early.kanaPassed, score >= 45);
+  }
+  check.equal(nextLesson(db.users.early), 46);
+  const start = dispatch("start", {}, early);
+  check.ok(start.battle.q.text.includes("中文意思"));
+  check.ok(
+    db.users.early.battle.queue.every((q) => q.text.includes("中文意思")),
+  );
+  dispatch("flee", {}, early);
+  check.equal(db.users.early.kanaBeforePass, 0);
+  admin("adminDeleteUser", { name });
+  check.ok(!Object.hasOwn(db.users, name));
+}
+console.log(
+  "PASS V34 accounts, permissions, shopping, rug, layouts, kana, pets, combo, five bosses, migration checks",
+);
+
+// 檢查每個既有情境的氣泡、雙方發言與逐句提示。
+const view = vm.createContext({
+  document: { addEventListener() {} },
+  S: { lessons: vm.runInContext("lessons", ctx) },
+  current: { id: 1 },
+  replay: -1,
+  assert,
+});
+vm.runInContext(
+  ["lessons", "learn"]
+    .map((n) => require("node:fs").readFileSync("website/" + n + ".js", "utf8"))
+    .join("\n") +
+    `
+for(let i=46;i<S.lessons.length;i++){
+ S.nextLesson=i
+ const a=lessonTurn()
+ assert.ok(!a.last&&a.tip&&a.bubble&&a.zh)
+ turn++
+ const b=lessonTurn()
+ assert.ok(b.player&&b.tip&&b.bubble&&b.zh)
+ let line=b
+ while(!line.last){turn++;line=lessonTurn();assert.ok(line.bubble&&line.zh&&line.tip&&turn<20)}
+ assert.ok(turn>=2&&turn<=4,a.lesson.title)
+ assert.ok(!/[？?]$/.test(line.jp))
+ if(a.lesson.title==="飲食"){assert.ok(b.zh.includes("我吃了"));assert.ok(line.player&&line.jp.includes("パン"))}
+}
+`,
+  view,
+);
+console.log("PASS early exam 44/45 and all N5 dialogue turns");
+
+// 合成資料驗證密碼救援，避免讀寫開發者存檔。
+const resetManager = require("../recover-manager.cjs");
+const data = {
+  pepper: "test",
+  store: {
+    Players: { manager: { admin: true, coins: 123 }, other: { coins: 456 } },
+    Sessions: [
+      ["a", "manager"],
+      ["b", "other"],
+    ],
+  },
+};
+const fresh = resetManager(data);
+ctx.fresh = fresh;
+ctx.record = data.store.Players.manager;
+assert.ok(vm.runInContext("hash(fresh,record.salt)===record.password", ctx));
+assert.equal(data.store.Players.manager.coins, 123);
+assert.equal(data.store.Players.other.coins, 456);
+assert.deepEqual(data.store.Sessions, [["b", "other"]]);
+console.log("PASS local manager recovery with synthetic records");
+
+// 模擬不同移速與幀率，檢查連續行走的半步間隔。
+vm.runInNewContext(
+  require("node:fs").readFileSync("website/movement.js", "utf8") + `
+  for (const dt of [8, 16, 33, 50]) {
+    for (const [x,y,h] of [[1,0,600],[8,8,160],[30,0,120]]) {
+      walkPhase = 0;
+      let last = 0;
+      for (let ms=dt; ms<=5000; ms+=dt) {
+        const before = walkPhase < .5;
+        advanceWalk(x,y,h,dt);
+        if (before !== (walkPhase < .5)) {
+          assert.ok(ms-last >= 480-dt && ms-last <= 600+dt);
+          last = ms;
+        }
+      }
+      assert.ok(last > 4300);
+    }
+  }`,
+  { assert, window: { addEventListener() {} }, document: { addEventListener() {} }, requestAnimationFrame() {} },
+);
+console.log("PASS walk cadence across 12 speed and frame combinations");
+
+// 同一組腳底碰撞判定，分別測左右出口、封路及往下走。
+vm.runInNewContext(
+  require("node:fs").readFileSync("website/movement.js", "utf8") + `
+  const bounds = {x:3, sx:81};
+  for (const [left, right, expected] of [[3,50,1],[30,84,-1],[3,84,0]]) {
+    obstacles = [{left, right, back:0, front:82}];
+    roomX = 40;
+    roomY = 82;
+    detour = null;
+    const p = walkAround({x:40,y:81},0,-1,1,bounds);
+    assert.equal(Math.sign(p.x - 40), expected);
+    assert.equal(p.y, 82);
+  }
+  obstacles = [{left:38,right:52,back:75,front:84}];
+  roomY = 75;
+  assert.equal(walkAround({x:40,y:76},0,1,1,bounds).x,39);
+  `,
+  {
+    assert, roomX:40, roomY:82, floorPoint:(x,y) => ({x,y}),
+    window: { addEventListener() {} }, document: { addEventListener() {} },
+    requestAnimationFrame() {},
+  },
+);
+console.log("PASS room detours left, right, blocked and downward");

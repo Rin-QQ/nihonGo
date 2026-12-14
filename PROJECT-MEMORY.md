@@ -1,0 +1,68 @@
+## V34.18 本機候選版 · 2026-12-14
+玩家要求左行寵物在右側，主角遇家具自動左右繞開。website/companions.js travelPetTick、runtime.css 讓隊伍從背後換邊。website/movement.js 的 furnitureBlocks、prepareRoom、walkAround、slideAroundFurniture 依腳底防碰撞，沙發後方禁入，重疊時找空位。
+
+## V34.17 本機候選版 · 2026-12-14
+玩家回報小怪不刷新。website/app.js 的 loadRoute、refreshMonstersAt 修復舊路線永久跳過與無效生成座標。website/movement.js 到達不同事件點才恢復已打贏或逃離的小怪，重訪村民從首句開始。
+
+## V34.16 本機候選版 · 2026-12-14
+依玩家截圖要求，BOSS 獨立基礎獎勵預設 1000 SSB。website/management.js 可分別調整三種獎勵。website/battle.js 按鈕顯示（＋100）、（＋150）並說明打跑怪物可獲得 SSB。
+
+## V34.15 本機候選版 · 2026-12-14
+依玩家要求，菁英怪勝利基礎獎勵預設 150 SSB，沿用出戰加成。管理員 → 數值與紀錄 → 菁英怪基礎獎勵 SSB，可獨立調整。
+
+## V34.14 本機候選版 · 2026-12-14
+依玩家最新要求，website/companions.js petDestination 移除家具避讓，depthSort 保持寵物在普通家具前，stablePetLayers 只在腳底次序反轉且已分離時交換。website/bounds.js 寵物預設水平 7–83%、垂直 64–96%，受牆腳和體型限制。
+
+## V34.13 本機候選版 · 2026-12-14
+依玩家最新要求，website/companions.js stablePetLayers 在寵物重疊時沿用相對順序，分開後恢復腳底排序。website/bag.js bagView、app.js paginate、runtime.css 改為道具及家具與寵物服裝兩頁，分類內直向捲動。
+
+## V34.12 本機候選版 · 2026-12-14
+依玩家沙發遮住熊的截圖，website/companions.js petObstacles、petSpaceFree、planPetWalk 檢查家具外框及整段路線，保留地毯通行。編輯後若站位重疊，改到附近空位，無空位由 depthSort 暫置前景。
+
+## V34.11 本機候選版 · 2026-12-14
+依玩家兩張小屋截圖，website/movement.js walkingPoint 將人物及寵物行走後界移到踢腳板下方。website/companions.js depthSort 依腳底與家具底端水平線排序，越靠下越靠前。
+
+## V34.10 本機候選版 · 2026-12-14
+使用者回報進屋靜止時人物消失。website/layout.js animate 先畫原影格，確認高清圖集 complete 與尺寸後才切換，避免提前快取空白站姿。
+
+## V34.9 本機候選版 · 2026-12-14
+依使用者題庫管理截圖，website/admin.js questionCourses 將假名、濁音、半濁音及拗音合併為一個「假名」選項。只調整自訂題表單，教學補充及唯讀教材仍逐課。
+
+## V34.8 本機候選版 · 2026-12-14
+依使用者要求加入小熊（くま），apps-script/Actions.gs adopt、GameRules.gs initializeCatalog、website/app.js、pets.js、companions.js 支援幼熊、成熊、森林披風。圖片參考/寵物 的原圖用於五種寵物靜態圖，雞鴨兔成年動作重新分格。
+
+## V34.7 本機候選版 · 2026-12-14
+依玩家回報，apps-script/Kana.gs repairKanaGaps 在 Actions.gs dispatch 修補未答舊卷的同行干擾字。website/app.js 重新挑戰需確認，保留畢業資格。learn.js 與 runtime.css 使用獨立名牌。使用者肯定目前對話內容，維持原文。
+
+## V34.6 本機候選版 · 2026-12-14
+依使用者回饋與兩張截圖，website/movement.js advanceWalk 限制連續換腳約 480–600 毫秒，stride.js stridePose 減少快速換姿勢。lessons.js 補足 12 組情境，N5 對話以三至五句為原則。battle.js battleView 和 runtime.css 讓解析與選項共用固定高度，逃跑保持左側。
+
+## V34.5 本機候選版 · 2026-12-14
+依使用者要求，website/movement.js furnitureHeight 固定以原預設 y=82 計算，app.js 拖曳只改座標。advanceWalk 依位移控制步態，website/stride.js stridePose 用兩側全身原畫交替，layout.js animate 繪製。
+
+## V34.4 本機候選版 · 2026-12-14
+依使用者回報，website/furnishing.js saveFurnitureStyle 核對同一件家具的角度與大小。未存成功時保留當前預覽並可重試。website/layout.js animate 採用 560 × 768 透明影格，450 毫秒步態循環，載入時沿用原圖。
+
+## V34.3 本機候選版 · 2026-12-14
+依 2026-12-14 使用者截圖與追加要求，保留同種重複領養。早餐使用過去式「我吃了白飯和雞蛋」，麵包問句有回答。依情境收尾，逐句交替，不限三句。填空干擾項取其他行同母音；拗音選項區分清濁。家具可逐件旋轉、縮放、還原，固定時禁改。
+website/movement.js tick 先排下一幀，避免角色從木門切換後停止更新。layout.js animate 將戰鬥及對話限制限於戶外。apps-script/Kana.gs choiceRows 只在半濁拗音不足四個時補同母音清拗音。website/furnishing.js 預覽後送出，Actions.gs transformFurniture 驗權並存入 Inventory.extra，保留底端定位與移動範圍。
+
+## V34.2 本機候選版 · 2026-12-14
+依 2026-12-14 使用者最新要求與兩張對話截圖，覆蓋舊版四類平均配額。50 題含清音 30、濁音 8、半濁音 4、拗音 8。平片各 25、45 題通過。看假名選拼音及反向各 22，交替穿插 6 題清音行序填空。通關立即進入 N5，小怪取詞義題，每次村民教學一個情境。
+apps-script/Kana.gs graduationQuestions 避開同音反選，多數題留給清音，半濁音僅五組故取四題。例「あい（ ）えお」填う。GameRules.gs question 和 Deck.gs availableQuestions 共用通關題庫，尚未上第一課先用問候語。website/app.js 完成一段就結束，舊假名教學仍每次最多五組。runtime.css 對話框高度 36–51dvh。
+本機帳號 manager，可用 RECOVER-MANAGER.bat 離線單獨重設。
+
+## V34.1 本機候選版 · 2026-12-14
+依 2026-12-14 使用者六項修改與截圖 1–6，取代 REQUIREMENTS §09、12 與舊版地毯下限。新帳號可直接考試，戰鬥中仍需先結束。清音含撥音 46、濁音 20、半濁音 5、拗音 36（包括ぢゃ、ぢゅ、ぢょ），共 107 組。平片各 25 題，四類各 12 或 13 題，45/50 通過。半濁音字形只有 10 個，另以拼音反選同類假名補足。複習不改進度。提前通過會記下 kanaBeforePass，開放既有第 46 號 N5 課。舊課程索引保留，追加進度用 kanaExtra。
+
+apps-script/Kana.gs 的 nextLesson 保留舊 N5 索引，補充課接在 46 組基本假名之後。底部通知移出排版，450ms 後才提示延遲。website/bounds.js 依紅線近似牆腳 x=54%、y=60%，rugAnchor 用圖案尖角修正 x+5%、y−15%，預設底端最靠後約 75%。家具工具列是暫採方案，選取時暫時置頂。learn.js 依村民素材固定姓名，追問和下一句只改本機狀態，最後一句才提交。
+
+# 霓虹狗 nihonGo!!! 開發交接
+2026-12-14｜V34 本機候選版。先看 AGENTS.md、REQUIREMENTS.md、KNOWN-ISSUES.md 和 TEST-REPORT.md。此目錄是完整建置根目錄，原始 history 位於工作區上層，交付包不含歷史遊戲 ZIP。
+
+## 依據
+- 當日使用者交接指令指定 V33 為基礎，P0 為玩家、管理員、安全與相容、操作流暢、本機快速驗證。稍後提供的完整文字保存為 REQUIREMENTS.md。沒有推送、發布正式後端、修改正式表格或連接 OpenAI。
+- 當日對話確認跳過缺版，三入口依稍後書面規格 §22 採 index、game、admin。重題例外見 DESIGN-DECISIONS。歷史分享頁顯示無法載入，無法證明早期發言或日期。最早可證實的實作為 V1 ssb-game/README.md、server.js 與 app.js 將小屋、題庫、經濟與帳戶串接。設計目標據 §04，不反推早期原話。
+- history.sha256 記錄 36 包。35 個版本包含 14.1、兩個 26、兩支 31，缺 21。VERSION-HISTORY 和 FEATURE-MATRIX 為程式掃描，重名檔依 basename 比較，非逐版實測。圖片.zip 保留來源，assets.tsv 記錄 471 份 V33 網頁素材及 80 張原圖像素。
+- V33 原始 smoke 通過。其 README-V33 記載瀏覽器受阻、列式轉換只做模擬。V34 新增 Node 本機服務、場景切換、分離介面、權限與後台、題池、範圍及遷移驗證。實際通過範圍以 TEST-REPORT 為準。
+- 下一步優先以授權測試副本跑遷移及交易回讀，處理鎖與並行、逐題延遲及跨裝置衝突，再擴充並人工覆核分級教材。固定 Git 遠端未提供。

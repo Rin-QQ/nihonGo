@@ -1,0 +1,86 @@
+// 每件家具使用背包 uid，放置、收回、固定都不改清單順序。
+let selectedFurniture = "";
+function furnitureBar() {
+  const list = S.bag.filter((x) => item(x.id)[3] === "家具");
+  const chosen =
+    list.find((x) => x.uid === selectedFurniture) ||
+    list.find((x) => S.room[x.uid]) ||
+    list[0];
+  selectedFurniture = chosen?.uid || "";
+  const uid = selectedFurniture,
+    placed = !!S.room[uid];
+  const disabled = !placed || chosen?.fixed ? "disabled" : "",
+    angle = chosen?.angle ?? 0,
+    scale = chosen?.scale ?? 100;
+  return `<div class="furnishing">
+ <select aria-label="選取家具" id="furnitureChoice">${list.map((x, i) => `<option value="${E(x.uid)}" ${x === chosen ? "selected" : ""}>${i + 1} · ${E(item(x.id)[1])} · ${x.fixed ? "固定中" : S.room[x.uid] ? "已放置" : "背包"}</option>`).join("") || "<option>尚無家具</option>"}</select>
+ ${btn("放置", "place", { uid, x: 45, y: 82 }, !chosen || placed)}
+ ${btn(chosen?.fixed ? "解除固定" : "固定", "lockFurniture", { uid }, !placed)}
+ ${btn("收回", "unplace", { uid }, !placed || chosen?.fixed)}
+ <button data-edit>完成編輯</button>
+ <div class="transform-tools">
+ <label>旋轉<input type="range" name="angle" min="-180" max="180" value="${angle}" ${disabled}><output>${angle}°</output></label>
+ <label>大小<input type="range" name="scale" min="50" max="200" value="${scale}" ${disabled}><output>${scale}%</output></label>
+ ${btn("還原外觀", "transformFurniture", { uid, angle: 0, scale: 100 }, !!disabled)}
+ </div></div>`;
+}
+function selectFurniture(uid) {
+  selectedFurniture = uid;
+  const bar = document.querySelector(".furnishing");
+  if (!bar) return;
+  bar.outerHTML = furnitureBar();
+  document
+    .querySelectorAll(".furniture")
+    .forEach((el) =>
+      el.classList.toggle("selected-furniture", el.dataset.uid === uid),
+    );
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id === "furnitureChoice") selectFurniture(e.target.value);
+});
+
+// 輸入時只更新畫面，鬆手再送一筆變更。
+function furniturePreview(event) {
+  const tools = event.target.closest(".transform-tools");
+  if (!tools || event.target.type !== "range") return;
+  const el = document.querySelector(".selected-furniture");
+  if (!el || el.dataset.uid !== selectedFurniture) return;
+  const angle = tools.querySelector("[name=angle]").valueAsNumber;
+  const scale = tools.querySelector("[name=scale]").valueAsNumber;
+  event.target.nextElementSibling.textContent =
+    event.target.value + (event.target.name === "angle" ? "°" : "%");
+  el.style.setProperty("--angle", angle + "deg");
+  el.style.setProperty("--size", scale / 100);
+  if (event.type === "change") {
+    saveFurnitureStyle({ uid: selectedFurniture, angle, scale });
+  }
+}
+// 伺服器可能仍是舊版。核對回傳的同一件家具，失敗時保留滑桿供重試。
+async function saveFurnitureStyle(data) {
+  const tools = document.querySelector(".transform-tools");
+  if (!tools || busy) return;
+  tools.querySelector(".style-error")?.remove();
+  busy = true;
+  document.body.classList.add("syncing");
+  try {
+    if (!window.gameVerified) throw Error("請等候登入驗證");
+    const state = await api("transformFurniture", data);
+    const saved = state.bag.find((x) => x.uid === data.uid);
+    if (saved?.angle !== data.angle || saved?.scale !== data.scale)
+      throw Error("請重新啟動遊戲伺服器");
+    S = state;
+    render();
+  } catch (err) {
+    const retry = document.createElement("button");
+    retry.className = "style-error";
+    retry.style.gridColumn = "1 / -1";
+    retry.textContent = "尚未儲存，點此重試 · " + err.message;
+    retry.onclick = () => saveFurnitureStyle(data);
+    tools.append(retry);
+  } finally {
+    busy = false;
+    document.body.classList.remove("syncing");
+  }
+}
+document.addEventListener("input", furniturePreview);
+document.addEventListener("change", furniturePreview);

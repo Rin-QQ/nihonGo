@@ -1,0 +1,423 @@
+body,
+button,
+input,
+textarea,
+select {
+  font-family: "Microsoft JhengHei", sans-serif !important;
+}
+body:is([data-page="home"], [data-page="world"]) {
+  height: 100dvh;
+  overflow: hidden;
+}
+button:active {
+  filter: brightness(0.85);
+}
+.furniture {
+  touch-action: none;
+}
+
+/* 通知離開排版流。短操作不閃爍，錯誤仍可閱讀。 */
+body:is([data-page="home"], [data-page="world"]) main {
+  position: absolute;
+  inset: 0;
+  height: 100dvh;
+  margin: 0;
+  box-sizing: border-box;
+}
+body:is([data-page="home"], [data-page="world"]) #notice {
+  position: fixed !important;
+  inset: 12% auto auto 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 99999;
+  pointer-events: none;
+  min-height: 0;
+  padding: 6px 14px !important;
+  background: #fff6df;
+  color: #452843;
+  border-radius: 14px;
+}
+#notice:empty {
+  display: none !important;
+}
+body.slow-action .coin-counter::after {
+  content: " · 同步中";
+  font-size: 0.6em;
+}
+body[data-page="world"]:has(.dialogue) .travel-hint {
+  display: none;
+}
+.furnishing {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5000;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  width: min(76%, 820px);
+  padding: 10px;
+  background: #fff5e6f5;
+  border: 2px solid #885a39;
+  border-radius: 18px;
+  box-shadow: 0 4px 12px #45284338;
+}
+.furnishing :is(select, button) {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  margin: 0;
+  padding: 0 3px;
+  font-size: clamp(12px, 1.2vw, 18px);
+  white-space: nowrap;
+}
+.furnishing button:disabled {
+  opacity: 0.4;
+}
+.furnishing button:last-child {
+  background: #805434;
+  color: white;
+}
+.selected-furniture {
+  outline: 2px dashed #fff3b4;
+  outline-offset: 2px;
+}
+.speaker {
+  display: block;
+  color: #825433;
+  font-size: 0.85em;
+}
+.lesson-content .spoken {
+  font-size: 1.1em;
+  line-height: 1.75;
+}
+.lesson-content aside {
+  border-top: 1px solid #bb9775;
+  font-size: 0.85em;
+  margin-top: 0.35em;
+  padding-top: 0.3em;
+}
+body[data-page="world"] .dialogue:has(.lesson-strip) {
+  max-height: 46%;
+  padding: clamp(8px, 1.5vh, 18px);
+  font-size: clamp(16px, 2.65vh, 28px);
+}
+body[data-page="world"] .lesson-actions button {
+  width: auto;
+  min-width: 3em;
+  padding: 4px 14px;
+}
+.walker .speech,
+.encounter .speech {
+  position: absolute;
+  top: auto;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(15px, 2.45vh, 25px);
+  white-space: nowrap;
+  z-index: 10;
+}
+.walker:has(.speech) {
+  overflow: visible;
+}
+@media (max-width: 720px) {
+  .furnishing {
+    width: 85%;
+    gap: 3px;
+    grid-template-columns: repeat(4, 1fr);
+    top: 14%;
+  }
+  .furnishing select {
+    grid-column: 1/-1;
+  }
+  .furnishing :is(select, button) {
+    height: 32px;
+  }
+}
+
+.kana-review {
+  width: min(95%, 820px);
+  max-height: 36vh;
+  overflow-y: auto;
+  text-align: left;
+}
+.kana-review details {
+  border-bottom: 1px solid #be9878;
+  padding: 0.5em;
+}
+.kana-review summary {
+  cursor: pointer;
+  color: #654332;
+  font-size: clamp(16px, 2.4vh, 22px);
+}
+.kana-review details div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.kana-review button {
+  font-size: 17px;
+}
+
+/* 對話框底端固定，放大日文與譯文，追問過長時只捲動內文。 */
+body[data-page="world"] .dialogue:has(.lesson-strip) {
+  min-height: 36dvh;
+  max-height: 51dvh;
+  font-size: clamp(20px, 3.5vh, 38px);
+}
+body[data-page="world"] .lesson-content .spoken {
+  font-size: 1.18em;
+  line-height: 1.6;
+}
+body[data-page="world"] .lesson-content .speaker {
+  font-size: 0.86em;
+}
+body[data-page="world"] .speech {
+  font-size: clamp(18px, 3.15vh, 34px);
+}
+
+/* 旋轉圖片、等比例縮放外框，維持拖曳基準點。 */
+.furniture > .asset {
+  transform-origin: center bottom;
+  transform: scale(var(--size, 1));
+  overflow: visible;
+}
+.furniture > .asset img {
+  rotate: var(--angle, 0deg);
+  transform-origin: center;
+}
+.transform-tools {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 1fr 1fr 17%;
+  gap: 12px;
+  border-top: 1px solid #ba9669;
+  padding-top: 6px;
+}
+.transform-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: clamp(12px, 1.2vw, 17px);
+  color: #563321;
+}
+.transform-tools input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: #875534;
+}
+.transform-tools output {
+  width: 4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+body.syncing .transform-tools {
+  pointer-events: none;
+}
+@media (max-width: 650px) {
+  .transform-tools {
+    grid-template-columns: 1fr 24%;
+    gap: 4px;
+  }
+  .transform-tools button {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+}
+
+/* 戰鬥時固定外框與操作列，選項和解析共用中間一格。 */
+body[data-page="world"] .dialogue:has(.battle-panel) {
+  bottom: 3%;
+  height: 55%;
+  padding: 8px 18px;
+}
+.dialogue .battle-panel {
+  display: grid;
+  height: 100%;
+  box-sizing: border-box;
+  grid-template-rows: auto auto auto auto minmax(4.6em, 1fr) auto;
+}
+.dialogue .battle-panel :is(h2, p, .hp) {
+  margin: 0 0 0.1em;
+}
+.dialogue .battle-panel :is(.choices, .answer-feedback) {
+  overflow: auto;
+  margin: 0.15em 0;
+}
+.dialogue .battle-panel .battle-tools {
+  margin: 0.2em 0 0;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.dialogue .battle-panel .battle-tools button {
+  flex-shrink: 0;
+}
+
+/* 名牌沿著說話者所在的一側排列，與下方譯文分開。 */
+body[data-page="world"] .lesson-content .speaker {
+  width: fit-content;
+  padding: 0.1em 1em;
+  margin-bottom: 0.25em;
+  border: 2px solid #ebc17f;
+  border-radius: 0.48em;
+  background: #69412e;
+  color: #fff6dc;
+  box-shadow: 0 2px 0 #42291e;
+  font-size: 0.92em;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+}
+.speaker-right {
+  margin-left: auto;
+}
+.speaker-left {
+  margin-right: auto;
+}
+.kana-challenge-content [data-action="kanaStart"] {
+  background: #573979;
+  color: #fff7e7;
+  border: 2px solid #e9c583;
+  padding: 0.45em 1.3em;
+}
+
+.travel .walker {
+  z-index: 6;
+}
+.travel-pets {
+  width: max-content;
+  transform-origin: left bottom;
+}
+.travel-pets .travel-pet-frame {
+  aspect-ratio: 1.42 !important;
+}
+
+.scene-overlay.overlay-bag {
+  padding: 0 !important;
+  overflow: hidden !important;
+  background: #f5e6cd !important;
+  border: 4px solid #946648;
+}
+.overlay-bag [data-close-overlay] {
+  position: absolute !important;
+  top: 10px !important;
+  right: 12px;
+}
+.bag-shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: #513323;
+}
+.bag-shell h1 {
+  margin: 0;
+  padding: 12px 3%;
+  font-size: clamp(22px, 3vh, 32px);
+  color: #fff3cf;
+  background: #69432f;
+}
+.bag-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 3% 0;
+  background: #69432f;
+}
+.bag-tabs button {
+  padding: 9px 1.4em;
+  border: 0;
+  border-radius: 12px 12px 0 0;
+  background: #986648;
+  color: white;
+  font-size: clamp(14px, 1.3vw, 20px);
+  font-weight: bold;
+}
+.bag-tabs button[aria-pressed="true"] {
+  background: #f5e6cd;
+  color: #5b3620;
+}
+.bag-tabs span {
+  font-size: 0.85em;
+  padding: 1px 7px;
+  background: #54260624;
+  border-radius: 16px;
+}
+.bag-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  flex: 1;
+  padding: 0 3% 22px;
+  scrollbar-color: #ac7952 transparent;
+}
+.bag-list h2 {
+  font-size: 18px;
+  margin: 16px 0 10px;
+  text-align: left;
+}
+.bag-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr));
+  gap: 10px;
+}
+.bag-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 9px;
+  gap: 5px;
+  background: #fff9ec;
+  border: 1px solid #d7b992;
+  border-radius: 12px;
+  box-shadow: 0 3px #dcc29e;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.bag-card .asset {
+  width: 100%;
+  height: clamp(68px, 11vh, 118px);
+  display: block;
+}
+.bag-card .asset img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.bag-card small {
+  color: #775841;
+  font-size: 13px;
+}
+.bag-card > div {
+  margin-top: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+}
+.bag-card button {
+  padding: 5px 7px;
+  font-size: 14px;
+  border: 1px solid #bc9273;
+  background: #f7e4c7;
+  color: #58341e;
+}
+.bag-card [data-action="place"],
+.bag-card [data-action="useItem"] {
+  background: #536c4b;
+  color: white;
+}
+@media (max-width: 480px) {
+  .bag-tabs button {
+    padding: 9px 8px;
+  }
+  .bag-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

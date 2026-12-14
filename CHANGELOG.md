@@ -1,0 +1,62 @@
+## V34.18 本機候選版 · 2026-12-14
+玩家要求左行寵物在右側，主角遇家具自動左右繞開。website/companions.js travelPetTick、runtime.css 讓隊伍從背後換邊。website/movement.js 的 furnitureBlocks、prepareRoom、walkAround、slideAroundFurniture 依腳底防碰撞，沙發後方禁入，重疊時找空位。 local.cjs 隔離測試快照改用 UUID，避免重用程序編號。
+
+## V34.17 本機候選版 · 2026-12-14
+玩家回報小怪不刷新。website/app.js 的 loadRoute、refreshMonstersAt 修復舊路線永久跳過與無效生成座標。website/movement.js 到達不同事件點才恢復已打贏或逃離的小怪，重訪村民從首句開始。
+
+## V34.16 本機候選版 · 2026-12-14
+依玩家截圖要求，BOSS 獨立基礎獎勵預設 1000 SSB。website/management.js 可分別調整三種獎勵。website/battle.js 按鈕顯示（＋100）、（＋150）並說明打跑怪物可獲得 SSB。
+
+## V34.15 本機候選版 · 2026-12-14
+依玩家要求，菁英怪勝利基礎獎勵預設 150 SSB，沿用出戰加成。管理員 → 數值與紀錄 → 菁英怪基礎獎勵 SSB，可獨立調整。
+
+## V34.14 本機候選版 · 2026-12-14
+依玩家最新要求，website/companions.js petDestination 移除家具避讓，depthSort 保持寵物在普通家具前，stablePetLayers 只在腳底次序反轉且已分離時交換。website/bounds.js 寵物預設水平 7–83%、垂直 64–96%，受牆腳和體型限制。
+
+## V34.13 本機候選版 · 2026-12-14
+依玩家最新要求，website/companions.js stablePetLayers 在寵物重疊時沿用相對順序，分開後恢復腳底排序。website/bag.js bagView、app.js paginate、runtime.css 改為道具及家具與寵物服裝兩頁，分類內直向捲動。
+
+## V34.12 本機候選版 · 2026-12-14
+依玩家沙發遮住熊的截圖，website/companions.js petObstacles、petSpaceFree、planPetWalk 檢查家具外框及整段路線，保留地毯通行。編輯後若站位重疊，改到附近空位，無空位由 depthSort 暫置前景。
+
+## V34.11 本機候選版 · 2026-12-14
+依玩家兩張小屋截圖，website/movement.js walkingPoint 將人物及寵物行走後界移到踢腳板下方。website/companions.js depthSort 依腳底與家具底端水平線排序，越靠下越靠前。
+
+## V34.10 本機候選版 · 2026-12-14
+使用者回報進屋靜止時人物消失。website/layout.js animate 先畫原影格，確認高清圖集 complete 與尺寸後才切換，避免提前快取空白站姿。
+
+## V34.9 本機候選版 · 2026-12-14
+依使用者題庫管理截圖，website/admin.js questionCourses 將假名、濁音、半濁音及拗音合併為一個「假名」選項。只調整自訂題表單，教學補充及唯讀教材仍逐課。
+
+## V34.8 本機候選版 · 2026-12-14
+依使用者要求加入小熊（くま），apps-script/Actions.gs adopt、GameRules.gs initializeCatalog、website/app.js、pets.js、companions.js 支援幼熊、成熊、森林披風。圖片參考/寵物 的原圖用於五種寵物靜態圖，雞鴨兔成年動作重新分格。
+
+## V34.7 本機候選版 · 2026-12-14
+依玩家回報，apps-script/Kana.gs repairKanaGaps 在 Actions.gs dispatch 修補未答舊卷的同行干擾字。website/app.js 重新挑戰需確認，保留畢業資格。learn.js 與 runtime.css 使用獨立名牌。使用者肯定目前對話內容，維持原文。
+
+## V34.6 本機候選版 · 2026-12-14
+依使用者回饋與兩張截圖，website/movement.js advanceWalk 限制連續換腳約 480–600 毫秒，stride.js stridePose 減少快速換姿勢。lessons.js 補足 12 組情境，N5 對話以三至五句為原則。battle.js battleView 和 runtime.css 讓解析與選項共用固定高度，逃跑保持左側。
+
+## V34.5 本機候選版 · 2026-12-14
+依使用者要求，website/movement.js furnitureHeight 固定以原預設 y=82 計算，app.js 拖曳只改座標。advanceWalk 依位移控制步態，website/stride.js stridePose 用兩側全身原畫交替，layout.js animate 繪製。
+
+## V34.4 本機候選版 · 2026-12-14
+依使用者回報，website/furnishing.js saveFurnitureStyle 核對同一件家具的角度與大小。未存成功時保留當前預覽並可重試。website/layout.js animate 採用 560 × 768 透明影格，450 毫秒步態循環，載入時沿用原圖。
+
+## V34.3 本機候選版 · 2026-12-14
+依 2026-12-14 使用者截圖與追加要求，保留同種重複領養。早餐使用過去式「我吃了白飯和雞蛋」，麵包問句有回答。依情境收尾，逐句交替，不限三句。填空干擾項取其他行同母音；拗音選項區分清濁。家具可逐件旋轉、縮放、還原，固定時禁改。
+修正鍵盤出門停止更新及未結戰鬥阻擋小屋走路動畫。
+
+## V34.2 本機候選版 · 2026-12-14
+依 2026-12-14 使用者最新要求與兩張對話截圖，覆蓋舊版四類平均配額。50 題含清音 30、濁音 8、半濁音 4、拗音 8。平片各 25、45 題通過。看假名選拼音及反向各 22，交替穿插 6 題清音行序填空。通關立即進入 N5，小怪取詞義題，每次村民教學一個情境。
+放大對話及頭頂文字，新增本機單帳號密碼救援。
+
+## V34.1 本機候選版 · 2026-12-14
+地毯改依牆線定位。上方家具工具列固定欄位，選取後拖曳。快速操作消除常駐提示。新增免修考試、同類選項、假名複習、說話者氣泡與逐句追問。更新 build.cjs 與部署產物。
+
+# 變更紀錄
+## V34 本機候選版 · 2026-12-14
+- 自 V33 副本格式化、拆分視圖與移動模組。三入口與同頁切換，修正快取早於模組啟動、彈窗 class 插值和編輯第零課回填。
+- 共用後端加入題池輪替、規則與預設還原、帳號停用恢復、密碼重設、題庫匯入與 BOSS 編輯、教學補充、最近操作及購買去重。增加五段自編情境。
+- 背包放置、固定解除、地毯與寵物獨立邊界、場景編輯。新增 Windows 啟動、重設、建置、模擬遷移與 Chrome 回歸工具。
+- 保留 V33 素材與十表結構，未上線。實測見 TEST-REPORT，缺項見 KNOWN-ISSUES。

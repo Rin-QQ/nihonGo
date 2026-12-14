@@ -1,0 +1,16 @@
+{
+  "name": "nihongo-v34",
+  "private": true,
+  "scripts": {
+    "dev": "node local.cjs",
+    "build": "node build.cjs",
+    "test": "node build.cjs && node tests/smoke.cjs && node tests/regression.cjs && node tests/sheets.cjs",
+    "format": "prettier --write \"website/*.{js,html,css}\" \"*.cjs\" \"tests/*.cjs\" && prettier --write --parser babel \"apps-script/*.gs\"",
+    "lint": "node build.cjs && node --check local.cjs",
+    "browser": "node tests/browser.cjs"
+  },
+  "devDependencies": {
+    "prettier": "^3.5.0",
+    "playwright-core": "^1.50.0"
+  }
+}

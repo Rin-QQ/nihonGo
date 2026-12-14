@@ -1,0 +1,72 @@
+// Session-scoped display cache; never authoritative for transactions.
+window.gameVerified = false;
+function readGameCache() {
+  try {
+    let t = sessionStorage.getItem("kotonoha.sid");
+    let c = JSON.parse(sessionStorage.getItem("nihongo.v34.cache") || "null");
+    return t && c?.token === t && Date.now() - c.at < 120000 ? c.state : null;
+  } catch {
+    return null;
+  }
+}
+async function cloudApi(action, data = {}) {
+  if (window.MODE === "Local") {
+    const delay = Number(localStorage.getItem("delay"));
+    if (delay)
+      await new Promise((resolve) =>
+        setTimeout(resolve, Math.min(delay, 45000)),
+      );
+    if (localStorage.getItem("fail") === "1") throw Error("模擬網路失敗");
+  }
+  if (
+    window.MODE !== "Local" &&
+    !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec$/.test(
+      window.GAME_API,
+    )
+  )
+    throw Error("請先設定 config.js 的 Apps Script 網址");
+  const token = sessionStorage.getItem("kotonoha.sid") || "";
+  if (action === "buy") data.requestId ??= crypto.randomUUID();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 45000);
+  try {
+    const r = await fetch(window.GAME_API, {
+      signal: controller.signal,
+      method: "POST",
+      redirect: "follow",
+      credentials: "omit",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ action, data, token }),
+    });
+    const v = await r.json();
+    if (v.error) throw Error(v.error);
+    if (v.token) {
+      sessionStorage.setItem("kotonoha.sid", v.token);
+      delete v.token;
+    }
+    if (action === "logout") {
+      sessionStorage.removeItem("kotonoha.sid");
+      sessionStorage.removeItem("nihongo.v34.cache");
+      window.gameVerified = false;
+    } else if (v.name && Array.isArray(v.items)) {
+      window.gameVerified = true;
+      try {
+        sessionStorage.setItem(
+          "nihongo.v34.cache",
+          JSON.stringify({
+            token: sessionStorage.getItem("kotonoha.sid"),
+            at: Date.now(),
+            state: v,
+          }),
+        );
+      } catch {}
+    }
+    return v;
+  } catch (e) {
+    if (e.name === "AbortError")
+      throw Error("連線逾時，請先重新整理確認資料再重試");
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}

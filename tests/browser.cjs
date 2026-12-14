@@ -1,0 +1,817 @@
+const { chromium } = require("playwright-core"),
+  assert = require("node:assert/strict");
+const child = require("node:child_process").spawn(
+  process.execPath,
+  ["local.cjs"],
+  {
+    env: { ...process.env, TEST_RUN: "1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  },
+);
+let browser,
+  output = "",
+  page;
+const errors = [],
+  requests = [];
+async function test() {
+  await new Promise((resolve, reject) => {
+    child.once("exit", () => reject(Error("本機服務中止")));
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (output.includes("http://")) resolve();
+    });
+  });
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  page = await browser.newPage();
+  page.setDefaultTimeout(4000);
+  page.on("pageerror", (e) => {
+    errors.push(e.message);
+    console.log(e.message);
+  });
+  page.on("response", (r) => {
+    if (r.status() >= 400) errors.push(r.url());
+  });
+  page.on("request", (r) => {
+    if (r.method() === "POST") requests.push(r.postDataJSON().action);
+  });
+  const url = "http://127.0.0.1:3435/";
+  const click = (selector) => page.locator(selector).first().click();
+  async function login(name) {
+    await page.goto(url);
+    await page.fill("[name=name]", name);
+    await page.fill(
+      "[name=password]",
+      output
+        .split(name + " ")[1]
+        .trim()
+        .split(/\s/)[0],
+    );
+    await click("[value=login]");
+    await page.waitForSelector("#room");
+    await page.waitForFunction(() => window.gameVerified);
+  }
+  if (process.env.BUILD_ATLAS) {
+    await page.goto(url);
+    await require("./atlas.cjs")(page);
+  }
+  // 不能只看 canvas 是否存在，透明空白的畫布也有尺寸。
+  async function checkIdleHero() {
+    await page.waitForSelector(".room-person canvas");
+    await page.waitForTimeout(200);
+    const idle = await page.evaluate(() => {
+      const canvas = document.querySelector(".room-person canvas");
+      const { width, height } = canvas;
+      const data = canvas
+        .getContext("2d")
+        .getImageData(0, 0, width, height).data;
+      let solid = 0;
+      for (let n = 3; n < data.length; n += 4) if (data[n] > 128) solid++;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        solid,
+        frame: canvas.parentElement.dataset.frame,
+        visible:
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.top < innerHeight &&
+          rect.bottom > 0 &&
+          getComputedStyle(canvas).visibility === "visible",
+      };
+    });
+    console.log("idle", idle);
+    assert.ok(idle.visible && idle.solid > 10000 && idle.frame.endsWith("-0"));
+  }
+  // 暫緩高清圖集，確認原圖能先出現，無須按鍵即可切換高清。
+  let releaseSheet;
+  const holdSheet = new Promise((resolve) => {
+    releaseSheet = resolve;
+  });
+  await page.route(
+    "**/assets/hero-hd-1.png",
+    async (route) => {
+      await holdSheet;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await login("tester");
+  await checkIdleHero();
+  assert.equal(
+    await page.locator(".room-person .sprite").getAttribute("data-hd"),
+    "false",
+  );
+  releaseSheet();
+  await page.waitForFunction(() => {
+    const frame = document.querySelector(".room-person .sprite canvas");
+    return (
+      frame?.parentElement.dataset.hd === "true" &&
+      frame.width === 560 &&
+      frame.height === 768
+    );
+  });
+  await checkIdleHero();
+  await page.reload();
+  await page.waitForFunction(() => window.gameVerified);
+  await checkIdleHero();
+  await require("./stride.cjs")(page);
+  await page.keyboard.down("ArrowRight");
+  await page.keyboard.down("ArrowDown");
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".room-person .sprite")
+      ?.dataset.frame.startsWith("1-4-"),
+  );
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.up("ArrowDown");
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".room-person .sprite")
+      ?.dataset.frame.endsWith("-0"),
+  );
+  await page.keyboard.down("ArrowUp");
+  await page.waitForFunction(() =>
+    document
+      .querySelector(".room-person .sprite")
+      ?.dataset.frame.match(/^1-2-[1-9]/),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector(".room-person .sprite")?.dataset.frame === "1-2-0",
+  );
+  await page.keyboard.up("ArrowUp");
+  await page.screenshot({ path: ".local-home.png" });
+  // 在左右牆與轉角按住上鍵，實際檢查站姿鞋底是否在踢腳板之下。
+  for (const [x, seam] of [
+    [43.5, 64.1],
+    [53.5, 62],
+    [79, 67.4],
+  ]) {
+    await page.evaluate((x) => {
+      roomX = x;
+      roomY = 71;
+      render();
+    }, x);
+    await page.keyboard.down("ArrowUp");
+    await page.waitForFunction(() => roomY < 70);
+    await page.waitForFunction(
+      () =>
+        document.querySelector(".room-person .sprite")?.dataset.frame ===
+        "1-2-0",
+    );
+    await page.keyboard.up("ArrowUp");
+    const sole = await page.evaluate(() => {
+      const canvas = document.querySelector(".room-person canvas");
+      const rect = canvas.getBoundingClientRect(),
+        room = document.querySelector("#room").getBoundingClientRect();
+      const data = canvas
+        .getContext("2d")
+        .getImageData(0, 0, canvas.width, canvas.height).data;
+      for (let i = data.length - 1; i > 0; i -= 4)
+        if (data[i] > 128)
+          return (
+            (100 *
+              (rect.top -
+                room.top +
+                (rect.height * Math.floor(i / 4 / canvas.width)) /
+                  canvas.height)) /
+            room.height
+          );
+    });
+    console.log("floor", x, seam, sole);
+    assert.ok(sole > seam && sole < seam + 3);
+    await page.screenshot({ path: ".local-floor-" + x + ".png" });
+  }
+  await page.evaluate(() => {
+    roomX = 35;
+    roomY = 81;
+    render();
+  });
+  await click(".market");
+  await click("[data-action=buy]");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await click("[data-close-overlay]");
+  await click(".bag-icon");
+  assert.equal(
+    await page.locator(".bag-list").getAttribute("data-list"),
+    "items",
+  );
+  await page.evaluate(() => {
+    window.initialBag = S.bag;
+    S.bag = Array.from({ length: 60 }, (_, i) => ({
+      uid: "example" + i,
+      id: i < 30 ? "food" : i < 50 ? "sofa" : "petwear-14",
+      price: 100,
+    }));
+    render();
+  });
+  assert.equal(await page.locator(".bag-card").count(), 30);
+  await page.locator(".bag-list").evaluate((el) => (el.scrollTop = 200));
+  await click("[data-bag-tab=decor]");
+  assert.equal(await page.locator(".bag-card").count(), 30);
+  assert.equal(await page.locator(".overlay-bag .pager").count(), 0);
+  assert.equal(await page.locator(".bag-list h2").count(), 2);
+  await page
+    .locator(".bag-list")
+    .evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.screenshot({ path: ".local-bag-tabs.png" });
+  await click("[data-bag-tab=items]");
+  assert.equal(
+    await page.locator(".bag-list").evaluate((el) => el.scrollTop),
+    200,
+  );
+  await page.evaluate(() => {
+    S.bag = window.initialBag;
+    delete window.initialBag;
+    render();
+  });
+  await click("[data-bag-tab=decor]");
+  await page.locator("[data-action=place]").last().click();
+  await page.waitForSelector(".furniture");
+  await click("[data-close-overlay]");
+  await click("[data-edit]");
+  const box = await page.locator(".furniture").first().boundingBox();
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 85, y - 90, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  assert.equal(requests.filter((a) => a === "place").length, 2);
+  assert.ok(
+    (await page.locator(".furniture").first().boundingBox()).y < box.y - 5,
+  );
+  // 舊後端忽略外觀操作時，保留預覽並提供重試。
+  await page.route(
+    "**/api",
+    async (route) => {
+      const body = route.request().postDataJSON();
+      body.action = "state";
+      await route.continue({ postData: JSON.stringify(body) });
+    },
+    { times: 1 },
+  );
+  assert.equal(
+    (await page.locator(".furniture").first().boundingBox()).height,
+    box.height,
+  );
+  const slider = page.locator(".transform-tools [name=angle]");
+  const rect = await slider.boundingBox();
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width * 0.76, rect.y + rect.height / 2, {
+    steps: 14,
+  });
+  const degrees = Number(await slider.inputValue());
+  assert.ok(degrees > 70);
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  assert.equal(Number(await slider.inputValue()), degrees);
+  await click(".style-error");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  assert.equal(Number(await slider.inputValue()), degrees);
+  for (const name of ["scale"]) {
+    await page
+      .locator(".transform-tools [name=" + name + "]")
+      .press("ArrowRight");
+    await page.waitForFunction(
+      () => !document.body.classList.contains("syncing"),
+    );
+  }
+  assert.equal(requests.filter((a) => a === "transformFurniture").length, 3);
+  await page.screenshot({ path: ".local-furniture.png" });
+  await click("[data-action=lockFurniture]");
+  await page
+    .getByText(/解除固定/)
+    .first()
+    .waitFor();
+  assert.ok(await page.locator(".transform-tools [name=angle]").isDisabled());
+  await page.selectOption("#furnitureChoice", "floor-test");
+  await click(".furnishing [data-action=place]");
+  await page.waitForSelector(".rug-furniture");
+  await page.waitForFunction(
+    () =>
+      getComputedStyle(document.querySelector(".rug-furniture")).zIndex ===
+      "3000",
+  );
+  const rug = await page.locator(".rug-furniture").boundingBox();
+  const room = await page.locator("#room").boundingBox();
+  await page.mouse.move(rug.x + rug.width / 2, rug.y + rug.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    room.x + room.width * 0.54,
+    room.y + room.height * 0.32,
+    { steps: 9 },
+  );
+  await page.mouse.up();
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await page.screenshot({ path: ".local-edited.png" });
+  await click("[data-edit]");
+  await page.screenshot({ path: ".local-rug.png" });
+  assert.equal(requests.filter((a) => a === "place").length, 4);
+  const rugY = await page
+    .locator(".rug-furniture")
+    .evaluate((el) => parseFloat(el.style.top));
+  assert.ok(rugY < 80 && rugY >= 75);
+  await page.reload();
+  await page.waitForSelector(".rug-furniture");
+  await page.waitForFunction(() => window.gameVerified);
+  assert.equal(
+    await page
+      .locator(".rug-furniture")
+      .evaluate((el) => parseFloat(el.style.top)),
+    rugY,
+  );
+  assert.equal(
+    await page
+      .locator(".furniture:not(.rug-furniture) img")
+      .evaluate((el) => getComputedStyle(el).rotate),
+    degrees + "deg",
+  );
+  assert.equal(
+    await page
+      .locator(".furniture:not(.rug-furniture)")
+      .evaluate((el) => el.style.getPropertyValue("--size")),
+    "1.01",
+  );
+  // 測試分頁模擬同一張桌子前後的交錯站位，不改存檔。
+  await page.evaluate(() => {
+    const table = document.querySelector(".furniture:not(.rug-furniture)");
+    table.style.top = "80%";
+    const pet = document.createElement("span");
+    pet.className = "room-pet";
+    pet.style.top = "79%";
+    document.querySelector("#room").append(pet);
+    document.querySelector(".room-person").style.top = "81%";
+  });
+  for (const reverse of [false, true]) {
+    await page.waitForFunction((rev) => {
+      const z = (selector) =>
+        Number(getComputedStyle(document.querySelector(selector)).zIndex);
+      const table = z(".furniture:not(.rug-furniture)");
+      const hero = z(".room-person"),
+        pet = z(".room-pet");
+      return (
+        z(".rug-furniture") < Math.min(hero, pet, table) &&
+        (rev ? hero < table && table < pet : table < pet && table < hero)
+      );
+    }, reverse);
+    if (!reverse)
+      await page.evaluate(() => {
+        document.querySelector(".room-pet").style.top = "81%";
+        document.querySelector(".room-person").style.top = "79%";
+      });
+  }
+  const before = requests.length,
+    start = Date.now();
+  await click(".door");
+  await page.waitForSelector(".walker");
+  console.log(
+    "door ms",
+    Date.now() - start,
+    "API delta",
+    requests.length - before,
+  );
+  await click("[data-overlay=kana]");
+  assert.equal(await page.locator(".kana-review button").count(), 107);
+  await page.locator(".kana-review summary").last().click();
+  await page.screenshot({ path: ".local-review.png" });
+  await click("[data-action=kanaStart]");
+  await page.waitForSelector("[data-action=kanaAnswer]");
+  await click("[data-action=kanaAnswer]");
+  await page.waitForFunction(
+    () => document.querySelector(".kana-count")?.textContent === "2/50",
+  );
+  page.once("dialog", (d) => d.dismiss());
+  await click("[data-action=kanaStart]");
+  assert.equal(await page.locator(".kana-count").innerText(), "2/50");
+  page.once("dialog", (d) => d.accept());
+  await click("[data-action=kanaStart]");
+  await page.waitForFunction(
+    () => document.querySelector(".kana-count")?.textContent === "1/50",
+  );
+  await click("[data-close-overlay]");
+  await page.keyboard.down("ArrowRight");
+  await page.waitForSelector(".lesson-strip");
+  await page.keyboard.up("ArrowRight");
+  await click("[data-action=learn]");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  for (let i = 1; i < 5; i++) {
+    await click("[data-action=learn]");
+    await page.waitForFunction(
+      () => !document.body.classList.contains("syncing"),
+    );
+  }
+  await page.keyboard.down("ArrowRight");
+  await page.waitForSelector("[data-action=start]");
+  await page.keyboard.up("ArrowRight");
+  await click("[data-action=start]");
+  await page.waitForSelector("[data-action=answer]");
+  await page.screenshot({ path: ".local-battle.png" });
+  assert.equal(await page.locator("[data-action=answer]").count(), 4);
+  await click("[data-action=answer]");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await click("[data-action=flee]");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await click(".return-home");
+  await checkIdleHero();
+  await page.waitForSelector("#room");
+  await page.reload();
+  await page.waitForSelector(".furniture");
+  await login("manager");
+  await click(".companion");
+  await page.selectOption("#adopt [name=answer]", "ねこ");
+  await click("#adopt button");
+  await page.locator("[data-action=petActive]").nth(1).click();
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await click("[data-close-overlay]");
+  await click(".companion");
+  await page.selectOption("#adopt [name=pet]", "小熊");
+  await page.selectOption("#adopt [name=answer]", "くま");
+  await click("#adopt button");
+  await page.locator("[data-action=petActive]").nth(2).click();
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await page.waitForFunction(
+    () =>
+      document.querySelector('img[src$="pet-bear-young"]')?.naturalWidth > 0,
+  );
+  await page.screenshot({ path: ".local-bear-pets.png" });
+  await click("[data-close-overlay]");
+  await page.waitForFunction(() =>
+    document.querySelector('[data-pet-index="2"] img')?.src.includes("bear"),
+  );
+  await page.waitForFunction(() => S.pets.every((_, i) => petMotion.has(S.name + ":" + i)));
+  // 三隻重疊時倒轉腳底高度，分開後才重新排序。
+  const stack = await page.evaluate(async () => {
+    editing = true;
+    const pets = [...document.querySelectorAll(".room-pet")];
+    const order = async (reverse, separate) => {
+      pets.forEach((el, i) => {
+        const m = petMotion.get(S.name + ":" + i);
+        m.x = separate ? 12 + i * 33 : 45;
+        m.y = 80 + (reverse ? -i : i);
+      });
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      return pets.map((el) => Number(getComputedStyle(el).zIndex));
+    };
+    const result = [
+      await order(false, true),
+      await order(false, false),
+      await order(true, false),
+      await order(true, true),
+    ];
+    editing = false;
+    return result;
+  });
+  // 主角可穿過隊伍，僅比較寵物彼此的前後次序。
+  const orderOf = (z) => [0, 1, 2].sort((a, b) => z[a] - z[b]);
+  assert.deepEqual(orderOf(stack[1]), [0, 1, 2]);
+  assert.deepEqual(orderOf(stack[1]), orderOf(stack[2]));
+  assert.ok(stack[0][0] < stack[0][2] && stack[3][0] > stack[3][2]);
+  // 重現沙發壓住小熊，使用隔離分頁的臨時家具，不變更玩家物品。
+  await page.evaluate(() => {
+    const bear = S.pets[2];
+    bear.feeds = S.rules.growth;
+    const sofa = S.items.find((i) => i[0] === "sofa");
+    S.bag.push({ uid: "demo-sofa", id: sofa[0] });
+    S.room["demo-sofa"] = [59, 85];
+    render();
+    Object.assign(petMotion.get(S.name + ":2"), {
+      x: 59,
+      y: 82,
+      tx: 65,
+      ty: 82,
+    });
+  });
+  await page.waitForFunction(
+    () => document.querySelector(".furniture img")?.naturalWidth > 0,
+  );
+  await page.waitForFunction(
+    () =>
+      parseFloat(document.querySelector('[data-pet-index="2"]').style.left) >
+      60,
+  );
+  await page.evaluate(() => {
+    const room = document.querySelector("#room");
+    const pet = room.querySelector('[data-pet-index="2"]');
+    if (
+      parseFloat(pet.style.top) !== 82 ||
+      Number(getComputedStyle(pet).zIndex) <=
+        Number(getComputedStyle(room.querySelector(".furniture")).zIndex)
+    )
+      throw Error("沙發前通行失敗");
+    for (const name of Object.keys(petKeys)) {
+      const p = { name, feeds: S.rules.growth };
+      const near = petDestination(p, room, 0.5, 1),
+        far = petDestination(p, room, 0.5, 0);
+      if (near.y < 96 || far.y >= 72 || petDestination(p, room, 1, 0).x <= 76)
+        throw Error(name + "活動區不足");
+    }
+  });
+  await page.screenshot({ path: ".local-sofa-safe.png" });
+  await page.evaluate(() => {
+    roomX = 59;
+    roomY = 75;
+    render();
+  });
+  await page.waitForFunction(() => roomY > 85 && !blocked(roomX, roomY));
+  await page.evaluate(() => {
+    const end = slideAroundFurniture({ x: roomX + 3, y: 65 });
+    if (end.x < roomX + 2 || end.y <= 85) throw Error("沿沙發滑動失敗");
+  });
+  await page.keyboard.down("ArrowUp");
+  await page.waitForFunction(() => Math.abs(roomX - 59) > 2 && roomY > 85);
+  await page.keyboard.up("ArrowUp");
+  await page.waitForTimeout(100);
+  const stopped = await page.evaluate(() => roomX);
+  await page.waitForTimeout(120);
+  assert.equal(await page.evaluate(() => roomX), stopped);
+  await page.keyboard.down("ArrowUp");
+  await page.waitForFunction(() => roomY < 80 && !blocked(roomX, roomY));
+  await page.keyboard.up("ArrowUp");
+  await page.evaluate(() => {
+    roomX = 35;
+    roomY = 81;
+  });
+  await page.evaluate(() => {
+    S.pets[2].feeds = 0;
+    delete S.room["demo-sofa"];
+    S.bag = S.bag.filter((x) => x.uid !== "demo-sofa");
+    render();
+  });
+  await click(".door");
+  assert.equal(await page.locator(".travel-pet-frame").count(), 3);
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(() =>
+    document
+      .querySelector('[data-travel-pet="2"] img')
+      ?.src.includes("petwalk-bear"),
+  );
+  await page.keyboard.up("ArrowRight");
+  await page.waitForFunction(
+    () => document.querySelector(".travel-pets").getBoundingClientRect().x >= 0,
+  );
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: ".local-bear-world.png" });
+  // 僅在測試分頁暫換三隻成年熊預覽，不送出玩家變更。
+  await page.evaluate(() => {
+    window.testPets = S.pets;
+    S.pets = Array.from({ length: 3 }, () => ({
+      name: "小熊",
+      feeds: S.rules.growth,
+      active: true,
+    }));
+    render();
+  });
+  await page.waitForFunction(
+    () =>
+      [...document.querySelectorAll(".travel-pet-frame img")].filter(
+        (img) =>
+          img.src.includes("pet-bear-adult") &&
+          img.naturalWidth &&
+          img.getBoundingClientRect().left >= 0,
+      ).length === 3,
+  );
+  await page.screenshot({ path: ".local-three-bears.png" });
+  await page.evaluate(() => {
+    S.pets = window.testPets;
+    delete window.testPets;
+    render();
+  });
+  await click("[data-overlay=boss]");
+  await page.locator("[data-action=bossStart]").last().click();
+  await page.waitForSelector("[data-action=answer]");
+  const battleBounds = async () =>
+    Promise.all(
+      [".dialogue", ".battle-panel [data-action=flee]"].map((selector) =>
+        page.locator(selector).boundingBox(),
+      ),
+    );
+  const beforeReview = await battleBounds();
+  // 隔離題庫的固定干擾項，讓未完成首領戰停在錯題解析。
+  await page
+    .locator("[data-action=answer]")
+    .filter({ hasText: /を禁じ得ない|を皮切りに|とばかりに/ })
+    .first()
+    .click();
+  await page.waitForSelector("[data-next-question]");
+  assert.deepEqual(await battleBounds(), beforeReview);
+  await page.screenshot({ path: ".local-wrong.png" });
+  await page.reload();
+  await page.waitForSelector("#room");
+  await page.waitForFunction(() => window.gameVerified);
+
+  await page.keyboard.down("ArrowDown");
+  await page.waitForFunction(
+    () => parseFloat(document.querySelector(".room-person").style.top) > 90,
+  );
+  await page.keyboard.up("ArrowDown");
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(
+    () =>
+      /1-[1-5]$/.test(
+        document.querySelector(".room-person .sprite")?.dataset.frame,
+      ),
+    null,
+    { timeout: 1300 },
+  );
+  await page.waitForSelector(".walker");
+  await page.keyboard.up("ArrowRight");
+  await page.waitForSelector("[data-next-question]");
+  await click("[data-action=flee]");
+  await page.waitForFunction(
+    () => !document.body.classList.contains("syncing"),
+  );
+  await page.screenshot({ path: ".local-cats.png" });
+  await page.keyboard.down("ArrowRight");
+  await page.waitForSelector("[data-ask]");
+  await page.keyboard.up("ArrowRight");
+  assert.equal(
+    await page.locator(".encounter .speech").innerText(),
+    "おはよ！",
+  );
+  await click("[data-ask]");
+  await page.waitForSelector(".lesson-content aside");
+  await page.screenshot({ path: ".local-ask.png" });
+  await click("[data-next-line]");
+  assert.equal(await page.locator(".walker .speech").innerText(), "元気だよ");
+  await page.screenshot({ path: ".local-answer.png" });
+  await click("[data-next-line]");
+  await page.waitForSelector("[data-action=learn]");
+  await click("[data-action=learn]");
+  await page.waitForSelector(".lesson-strip", { state: "detached" });
+  assert.ok((await page.locator(".travel-hint").innerText()).includes("N5"));
+  await page.keyboard.down("ArrowRight");
+  await page.waitForSelector("[data-action=start]");
+  await page.keyboard.up("ArrowRight");
+  await page.getByRole("button",{name:"挑戰小怪（＋100）"}).waitFor();
+  // 同一個位置逃跑及獲勝後，往左重訪村民再回來都要遇怪。
+  const spawnX = await page.evaluate(() => position);
+  async function revisitMonster() {
+    await page.waitForFunction(() => !current && !S.battle);
+    await click(".return-home");
+    await click(".door");
+    assert.equal(await page.locator("[data-action=start]").count(), 0);
+    await page.keyboard.down("ArrowLeft");
+    await page.waitForSelector("[data-ask]");
+    await page.keyboard.up("ArrowLeft");
+    await page.waitForFunction(() => {
+      const team = document.querySelector(".travel-pets").getBoundingClientRect();
+      const hero = document.querySelector(".walker").getBoundingClientRect();
+      return team.left >= hero.right - 1 && team.right <= innerWidth;
+    });
+    await click("[data-next-line]");
+    await click("[data-next-line]");
+    await click("[data-replay]");
+    await page.keyboard.down("ArrowRight");
+    await page.waitForSelector("[data-action=start]");
+    await page.keyboard.up("ArrowRight");
+    assert.equal(await page.evaluate(() => position), spawnX);
+    await page.waitForFunction(() => {
+      const team = document.querySelector(".travel-pets").getBoundingClientRect();
+      const hero = document.querySelector(".walker").getBoundingClientRect();
+      return team.right <= hero.left + 1 && team.left >= 0;
+    });
+  }
+  await click("[data-action=flee]");
+  await revisitMonster();
+  await click("[data-action=start]");
+  await page.waitForSelector("[data-action=answer]");
+  const greetings = { "こんにちは": "你好", "ありがとう": "謝謝", "おはよう": "早安", "すみません": "不好意思" };
+  for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
+    const prompt = await page.evaluate(() => S.battle.q.text);
+    const key = Object.keys(greetings).find(word => prompt.includes(word));
+    assert.ok(key, prompt);
+    await page.getByRole("button", { name: greetings[key], exact: true }).click();
+    await page.waitForFunction(() => !document.body.classList.contains("syncing"));
+  }
+  assert.equal(await page.evaluate(() => encounter), "victory");
+  await revisitMonster();
+  console.log("同地點逃跑、勝利、回家與折返刷新通過");
+  assert.ok((await page.locator(".dialogue").innerText()).includes("打跑小怪或菁英怪可獲得 SSB"));
+  await page
+    .getByRole("button", { name: "挑戰菁英怪（＋150）" })
+    .click();
+  await page.waitForSelector("[data-action=answer]");
+  assert.ok((await page.locator(".dialogue").innerText()).includes("菁英怪"));
+  assert.ok((await page.locator(".dialogue").innerText()).includes("中文意思"));
+  await click(".return-home");
+  await checkIdleHero();
+  await page.keyboard.press("Control+Shift+m");
+  await click("[data-tab=accounts]");
+  await page.waitForSelector("#adjust");
+  await page.selectOption("#adjust [name=name]", "tester");
+  await page.fill("#adjust [name=delta]", "10");
+  page.once("dialog", (d) => d.accept());
+  await click("#adjust button");
+  await page.getByText("玩家資料已更新", { exact: true }).waitFor();
+  await click("[data-tab=questions]");
+  await page.waitForSelector("#question");
+  const courses = await page
+    .locator("#question select option")
+    .allTextContents();
+  assert.deepEqual(
+    courses.filter((x) => /^(假名|濁音|半濁音|拗音)/.test(x)),
+    ["假名"],
+  );
+  assert.ok(courses.includes("村莊問候"));
+  const questionLessons = [];
+  page.on("request", (req) => {
+    if (req.method() !== "POST") return;
+    const { action, data } = req.postDataJSON();
+    if (["adminQuestion", "adminEditQuestion"].includes(action))
+      questionLessons.push(data.lesson);
+  });
+  for (const [key, val] of Object.entries({
+    prompt: "「し」的羅馬音？",
+    answer: "shi",
+    option2: "sa",
+    option3: "su",
+    option4: "se",
+  })) {
+    await page.fill("#question [name=" + key + "]", val);
+  }
+  await click("#question button");
+  await click("[data-edit-question]");
+  assert.equal(await page.locator("#question select").inputValue(), "kana");
+  await page.fill("#question [name=prompt]", "請選擇正確讀音");
+  await click("#question button");
+  await page.waitForSelector("#question:not([data-edit])");
+  assert.deepEqual(questionLessons, [11, 11]);
+  await click("[data-tab=rules]");
+  await page.waitForSelector("[data-rule]");
+  const eliteField = page.locator("[data-rule=eliteReward]");
+  assert.equal(await eliteField.inputValue(), "150");
+  const bossField = page.locator("[data-rule=bossReward]");
+  assert.equal(await bossField.inputValue(),"1000");
+  await bossField.fill("1200");
+  await eliteField.fill("200");
+  page.once("dialog", (d) => d.accept());
+  await click("[data-manage=adminRules]");
+  await page.getByText("操作成功", { exact: true }).waitFor();
+  await page.reload();
+  await click("[data-tab=rules]");
+  assert.equal(await bossField.inputValue(),"1200");
+  assert.equal(await eliteField.inputValue(), "200");
+  assert.equal(await page.locator("[data-rule=reward]").inputValue(), "100");
+  await click('a[href*="editor"]');
+  await page.waitForSelector("#layoutScene");
+  await page.getByText("home:rug-bounds", { exact: true }).first().click();
+  await page.waitForSelector(".layout-inspector input");
+  await page.locator(".layout-inspector input").nth(2).fill("7");
+  await page.keyboard.press("Tab");
+  await click("[data-c=undo]");
+  await click("[data-c=redo]");
+  await click("[data-c=save]");
+  await page
+    .getByText("草稿已儲存", { exact: true })
+    .waitFor({ state: "attached" });
+  page.on("dialog", (d) => d.accept());
+  await click("[data-c=publish]");
+  await page
+    .getByText("已發布", { exact: true })
+    .waitFor({ state: "attached" });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.waitForSelector(".room-person");
+  console.log("API", requests, "errors", errors.slice(0, 5), errors.length);
+  assert.deepEqual(errors, []);
+}
+test()
+  .catch(async (e) => {
+    console.error(e.message);
+    console.log(
+      await page
+        ?.locator("body")
+        .innerText()
+        .catch(() => "")
+        .then((v) => v.slice(-250)),
+      requests,
+    );
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await browser?.close();
+    child.kill();
+  });

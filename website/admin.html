@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>管理後台｜霓虹狗</title>
+    <link rel="stylesheet" href="admin.css" />
+    <link rel="stylesheet" href="runtime.css" />
+  </head>
+  <body>
+    <header>
+      <strong>霓虹狗｜管理後台</strong>
+      <nav>
+        <a href="game.html">回小屋</a><a href="game.html?editor=1">場景編輯器</a
+        ><button id="logout">登出</button>
+      </nav>
+    </header>
+    <main>
+      <nav id="tabs">
+        <button data-tab="products">1 商品管理</button
+        ><button data-tab="accounts">2 帳號管理</button
+        ><button data-tab="questions">3 題庫管理</button
+        ><button data-tab="rules">4 數值與紀錄</button>
+      </nav>
+      <p id="status" role="status"></p>
+      <div id="panel"></div>
+    </main>
+    <script src="config.js"></script>
+    <script src="cloud.js?v=34"></script>
+    <script src="admin.js?v=34"></script>
+    <script src="management.js"></script>
+  </body>
+</html>
