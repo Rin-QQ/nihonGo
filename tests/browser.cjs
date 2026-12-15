@@ -197,12 +197,19 @@ async function test() {
     render();
   });
   await click(".market");
+  const groups = await page.locator(".shelf-heading").allTextContents();
+  assert.deepEqual(groups.slice(0,3), ["道具","寵物用品","沙發"]);
+  await page.evaluate(() => localStorage.delay = "1200");
+  const startBuy = performance.now();
   await click('[data-action=buy][data-args*="sofa"]');
-  await page.waitForFunction(
-    () => !document.body.classList.contains("syncing"),
-  );
+  assert.equal(await page.locator('[data-action=buy][data-args*="sofa"]').first().textContent(),"已送出 ×1");
+  console.log("Shop feedback ms", Math.round(performance.now()-startBuy));
+  assert.ok(await page.evaluate(() => shopOrders.length === 1 && availableCoins() === S.coins-3000 &&
+    !document.body.classList.contains("syncing") && !S.bag.some(x=>x.id==="sofa")));
   await click("[data-close-overlay]");
   await click(".bag-icon");
+  await page.waitForFunction(()=>shopOrders.length===0 && S.bag.some(x=>x.id==="sofa"));
+  await page.evaluate(() => localStorage.removeItem("delay"));
   assert.equal(
     await page.locator(".bag-list").getAttribute("data-list"),
     "items",
@@ -800,7 +807,23 @@ async function test() {
   await click('a[href="game.html"]');
   await click("[data-overlay=shop]");
   await page.waitForSelector(".shop-scroll section");
-  assert.match(await page.locator(".shop-scroll section").first().innerText(), /飼料/);
+  const food = '[data-action=buy][data-args*=food]';
+  assert.match(await page.locator(".shelf-heading + .grid").nth(1).locator("section").first().innerText(), /飼料/);
+  const beforeBuy = await page.evaluate(()=> {
+    localStorage.delay="600";
+    return [S.coins,S.bag.length];
+  });
+  await click(food);
+  await click(food);
+  assert.equal(await page.locator(food).textContent(),"已送出 ×2");
+  await page.waitForFunction(()=>shopOrders.length===0);
+  assert.deepEqual(await page.evaluate(()=>[S.coins,S.bag.length]),[beforeBuy[0]-40,beforeBuy[1]+2]);
+  await page.evaluate(()=>{localStorage.fail="1";localStorage.delay="100"});
+  await click(food);
+  await page.waitForFunction(()=>shopOrders.length===0 && document.querySelector("#notice").textContent.includes("模擬網路失敗"));
+  assert.deepEqual(await page.evaluate(()=>[availableCoins(),S.bag.length]),[beforeBuy[0]-40,beforeBuy[1]+2]);
+  await page.evaluate(()=>{localStorage.removeItem("fail");localStorage.removeItem("delay")});
+  console.log("PASS queued purchases and failed purchase rollback");
   await page.locator(".shop-scroll section").filter({hasText:"圖片測試"}).locator("img").evaluate(img=>img.decode());
   console.log("PASS food and uploaded product in shop");
   await page.keyboard.press("Control+Shift+m");

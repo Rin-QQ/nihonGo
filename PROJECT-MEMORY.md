@@ -90,3 +90,7 @@ docs/uml/index.html 收錄五張圖，依 website/preview.js、apps-script/Actio
 ## 2026-12-15 飼料與商品圖片
 
 initializeCatalog 補回缺失的 food（20 SSB），保留既有價格與明確下架狀態。adminCreateItem 在管理員驗權後寫入商品縮圖。更新順序為 Apps Script 後接 Pages。
+
+## 2026-12-15 商店即時回饋
+
+website/shop.js 的 queuePurchase、settlePurchase 管理購買佇列。availableCoins 僅供顯示與限制超額購買。回覆後更新背包、商品及正式餘額。僅需發布前端。

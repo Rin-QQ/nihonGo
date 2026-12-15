@@ -101,7 +101,7 @@
         '<a href="game.html">回小屋</a><button data-action="logout" data-args="{}">登出</button>';
       return;
     }
-    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-overlay="hero" title="選擇角色">${sceneIcon("hero", "選擇角色")}</button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${S.coins.toLocaleString()} SSB</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
+    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-overlay="hero" title="選擇角色">${sceneIcon("hero", "選擇角色")}</button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${availableCoins().toLocaleString()} SSB</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
   }
   window.layoutRefresh = () => {
     controls();

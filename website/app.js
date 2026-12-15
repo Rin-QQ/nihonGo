@@ -93,6 +93,8 @@ const esc = (s) =>
   );
 const E = esc;
 async function api(a, b = {}) {
+  // 其他交易先等先前的購買結算，避免舊回應蓋掉新背包。
+  if (typeof shopOrders !== "undefined" && shopOrders.length) await shopTail;
   return cloudApi(a, b);
 }
 let savingLesson = false;
@@ -102,6 +104,10 @@ let resumeChallenge = null;
 async function act(a, b = {}) {
   if (!S || !window.gameVerified) {
     $("#notice").textContent = "正在確認雲端資料，請稍候";
+    return;
+  }
+  if (a === "buy") {
+    queuePurchase(b.id);
     return;
   }
   if (busy) {
@@ -317,7 +323,7 @@ function render() {
     renderWorldPanel = "",
     m = $("main");
   $("#balance").textContent =
-    S.name + " · " + S.coins + " SSB · " + S.gems + " 寶石";
+    S.name + " · " + availableCoins() + " SSB · " + S.gems + " 寶石";
   $("#nav").innerHTML =
     btn("↪", "logout") + (page === "home" ? "" : link("home", "⌂"));
   let h = "";
@@ -401,6 +407,7 @@ function render() {
   if (overlay === "shop" || page === "shop")
     (m.querySelector(".shop-scroll") || m).scrollTop = scrollBefore;
   window.layoutRefresh?.();
+  if (overlay === "shop" || page === "shop") refreshPurchases();
   if (
     page === "shop" ||
     page === "character" ||
