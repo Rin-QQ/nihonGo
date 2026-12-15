@@ -52,6 +52,26 @@ function regression() {
   const token = issued;
   const player = db.users.traveler;
   const play = (action, data = {}) => dispatch(action, data, token);
+  db.items = db.items.filter(i => i[0] !== "food");
+  initializeCatalog();
+  const food = db.items.find(i => i[0] === "food");
+  check.equal(food[2],20);
+  food[7] = "FALSE";
+  food[2] = 31;
+  initializeCatalog();
+  check.equal(food[7],false);
+  check.equal(food[2],31);
+  admin("adminDeleteItem",{id:"food"});
+  initializeCatalog();
+  check.throws(()=>play("buy",{id:"food"}));
+  admin("adminRestoreItem",{id:"food"});
+  food[2] = 20;
+  check.equal(db.items.filter(i=>i[0]==="food").length,1);
+  const add = { id:"product-test", name:"測試", price:1, category:"家具", description:"", source:"sofa" };
+  check.throws(()=>play("adminCreateItem",add));
+  check.throws(()=>admin("adminCreateItem",{...add,image:"data:image/svg+xml;base64,AA=="}));
+  check.throws(()=>admin("adminCreateItem",{...add,image:"A".repeat(32001)}));
+  check.equal(admin("adminCreateItem",add).items.find(i=>i[0]===add.id)[8],"item-sofa");
   const learner = { learned: 0, kanaExtra: 0 };
   const rowSizes = [5,5,5,5,5,5,5,3,5,2,1,5,5,5,5,5,...Array(12).fill(3)];
   for (const width of rowSizes) {

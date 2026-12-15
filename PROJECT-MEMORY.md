@@ -82,3 +82,11 @@ apps-script/Kana.gs 的 nextLesson 保留舊 N5 索引，補充課接在 46 組�
 ## 2026-12-14 冒險與家具選取
 
 村民按假名行教學，小怪沿用剛教的行。Players.extra 內 nextPractice 和 practicePack 供預備題目。最後一擊先播放動畫，SSB 等伺服器確認。使用者指的家具框是黃色虛線，保留縮放工具。
+
+## 2026-12-14 核心 UML
+
+docs/uml/index.html 收錄五張圖，依 website/preview.js、apps-script/Actions.gs、Code.gs、Rows.gs 整理。
+
+## 2026-12-15 飼料與商品圖片
+
+initializeCatalog 補回缺失的 food（20 SSB），保留既有價格與明確下架狀態。adminCreateItem 在管理員驗權後寫入商品縮圖。更新順序為 Apps Script 後接 Pages。

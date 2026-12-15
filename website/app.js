@@ -265,7 +265,7 @@ const btn = (label, a, b = {}, disabled = false) =>
 const link = (p, t) => `<a href="#${p}" data-scene="${p}">${t}</a>`;
 const item = (id) => S.items.find((i) => i[0] === id) || [id, id, 0, "", "◇"];
 const asset = (key, label) =>
-  `<span class="asset"><img src="assets/${encodeURIComponent(key)}" alt="${E(label)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="missing" hidden>待上傳圖片<br>${E(label)}</span></span>`;
+  `<span class="asset"><img src="${E(productSrc(key))}" alt="${E(label)}" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="missing" hidden>待上傳圖片<br>${E(label)}</span></span>`;
 const avatar = () =>
   asset(
     "hero-" +

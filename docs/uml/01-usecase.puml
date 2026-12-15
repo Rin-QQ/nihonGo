@@ -1,0 +1,72 @@
+﻿@startuml
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Microsoft JhengHei
+skinparam defaultFontSize 16
+skinparam defaultFontColor #32294B
+skinparam titleFontSize 23
+skinparam titleFontColor #51348B
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam padding 6
+skinparam nodesep 36
+skinparam ranksep 42
+skinparam ArrowColor #67588B
+skinparam ArrowFontSize 14
+skinparam ArrowFontColor #4B4264
+skinparam LineColor #745BA7
+skinparam DefaultTextAlignment center
+skinparam noteBackgroundColor #FFF2D9
+skinparam noteBorderColor #CC9950
+skinparam legendBackgroundColor #F6F4FC
+skinparam legendBorderColor #E5DFF4
+skinparam activityDiamondBackgroundColor #FFF2D9
+skinparam activityDiamondBorderColor #C0924E
+skinparam sequenceLifeLineBorderColor #9C8EB9
+skinparam sequenceGroupBackgroundColor #F5F1FE
+skinparam usecaseBackgroundColor #EEE8FC
+skinparam usecaseBorderColor #745BA7
+skinparam componentBackgroundColor #EEE8FC
+skinparam componentBorderColor #745BA7
+skinparam classBackgroundColor #EEE8FC
+skinparam classBorderColor #745BA7
+skinparam activityBackgroundColor #EEE8FC
+skinparam activityBorderColor #745BA7
+skinparam participantBackgroundColor #EEE8FC
+skinparam participantBorderColor #745BA7
+skinparam actorBackgroundColor #EEE8FC
+skinparam actorBorderColor #745BA7
+skinparam databaseBackgroundColor #EEE8FC
+skinparam databaseBorderColor #745BA7
+title nihonGo!!!   /   01    使用案例圖｜玩家與管理員\n
+left to right direction
+actor 玩家 as P
+actor 管理員 as A #DBF2EE
+rectangle "霓虹狗   /   nihonGo!!!" {
+usecase "註冊與登入" as U
+usecase "跟村民學習日文" as L
+usecase "答題打怪與挑戰首領" as B
+usecase "參加五十音畢業挑戰" as K
+usecase "使用 SSB 購物" as S
+usecase "布置房間" as F
+usecase "領養與照顧寵物" as T
+usecase "管理玩家與帳戶資源" as M #DEF4EF
+usecase "維護題庫與遊戲規則" as Q #DEF4EF
+usecase "編輯與發布地圖" as G #DEF4EF
+}
+P -- U
+P -- L
+P -- B
+P -- K
+P -- S
+P -- F
+P -- T
+A -- M
+A -- Q
+A -- G
+P <|-- A
+note right of T
+一般玩家須先通過畢業挑戰
+每位玩家最多領養三隻
+end note
+@enduml

@@ -188,6 +188,21 @@ assert.deepEqual(
 console.log(
   "PASS validated batch, stale ID rollback, replay rejection, protected rows",
 );
+const products = sheets.V33_Products.rows;
+const lost = products.findIndex(row => String(row[0]).replace(/^'/,"") === "food");
+assert.ok(lost > 0);
+products.splice(lost, 1);
+assert.equal(post("state").items.find(i => i[0] === "food")[2], 20);
+assert.equal(post("state").items.filter(i => i[0] === "food").length, 1);
+run("loadAll(); db.users.legacy.admin = true; persist()");
+const image = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+const created = post("adminCreateItem", {id:"samplepic",name:"測試",price:1,category:"家具",description:"",image});
+assert.ok(!created.error, created.error);
+const picture = () => post("state").items.find(i => i[0] === "samplepic");
+assert.equal(picture()[8], image);
+assert.equal(post("state",{knownImages:[picture()[9]]}).items.find(i => i[0] === "samplepic")[8], null);
+assert.equal(picture()[8], image);
+console.log("PASS missing food recovery, uploaded image persistence and cache");
 sheets.V33_PlayerAuth.rows.pop();
 assert.throws(() => run("migrateV34()"));
 console.log(

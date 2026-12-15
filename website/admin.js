@@ -69,14 +69,16 @@ function render() {
     .forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   const p = $("#panel");
   if (tab === "products") {
-    p.innerHTML = `<h2>商品價格及產品說明</h2><details><summary>新增商品</summary><form id="newProduct"><label>商品 ID<input name="id" required pattern="[a-z0-9_-]+"></label><label>名稱<input name="name" required maxlength="80"></label><label>價格<input name="price" type="number" min="0" step="1" required></label><label>分類<select name="category">${["家具", "寵物用品", "服裝", "道具"].map((c) => `<option>${c}</option>`).join("")}</select></label><label>沿用同類商品圖片<select name="source">${S.items
+    p.innerHTML = `<h2>商品價格及產品說明</h2><details><summary>新增商品</summary><form id="newProduct"><label>商品 ID<input name="id" required pattern="[a-z0-9_-]+"></label><label>名稱<input name="name" required maxlength="80"></label><label>價格<input name="price" type="number" min="0" step="1" required></label><label>分類<select name="category">${["家具", "寵物用品", "服裝", "道具"].map((c) => `<option>${c}</option>`).join("")}</select></label><label>上傳商品圖片（選填，PNG、JPG 或 WebP，最多 2 MB）<input name="image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <img hidden alt="商品圖片預覽" width="112" height="112" style="object-fit:contain">
+      <small>選圖後優先使用上傳圖片，會自動縮小。未選圖時沿用同類商品圖片。</small><label>沿用同類商品圖片<select name="source">${S.items
       .filter((i) => !i[6])
       .map(
         (i) => `<option value="${E(i[0])}">${E(i[3] + " / " + i[1])}</option>`,
       )
       .join(
         "",
-      )}</select></label><label>說明<textarea name="description" maxlength="500"></textarea></label><button type="submit">新增商品</button></form></details><input id="filter" placeholder="搜尋商品名稱或分類" value="${E(filter)}"><div class="products">${S.items.map((i) => `<article data-search="${E(i[1] + " " + i[3])}"><img src="assets/${encodeURIComponent(i[8] || "item-" + i[0])}" alt="${E(i[1])}"><h3>${E(i[1])}</h3><small>${E(i[3])} · ${E(i[0])}</small><form data-item="${E(i[0])}"><label>售價（SSB）<input name="price" type="number" min="0" step="1" required value="${i[2]}"></label><label>產品說明<textarea name="description" maxlength="500">${E(i[5] || "")}</textarea></label><button type="submit">儲存</button><small class="saved">目前售價：${i[2]} SSB</small></form><button data-product-toggle="${E(i[0])}" data-restore="${i[7] ? 1 : 0}">${i[7] ? "恢復上架" : "刪除／下架"}</button></article>`).join("")}</div>`;
+      )}</select></label><label>說明<textarea name="description" maxlength="500"></textarea></label><button type="submit">新增商品</button></form></details><input id="filter" placeholder="搜尋商品名稱或分類" value="${E(filter)}"><div class="products">${S.items.map((i) => `<article data-search="${E(i[1] + " " + i[3])}"><img src="${E(productSrc(i[8] || "item-" + i[0]))}" alt="${E(i[1])}"><h3>${E(i[1])}</h3><small>${E(i[3])} · ${E(i[0])}</small><form data-item="${E(i[0])}"><label>售價（SSB）<input name="price" type="number" min="0" step="1" required value="${i[2]}"></label><label>產品說明<textarea name="description" maxlength="500">${E(i[5] || "")}</textarea></label><button type="submit">儲存</button><small class="saved">目前售價：${i[2]} SSB</small></form><button data-product-toggle="${E(i[0])}" data-restore="${i[7] ? 1 : 0}">${i[7] ? "恢復上架" : "刪除／下架"}</button></article>`).join("")}</div>`;
     applyFilter();
   } else if (tab === "accounts") {
     p.innerHTML = `<h2>帳號管理</h2><form id="adjust"><label>玩家<select name="name">${S.users.map((n) => `<option>${E(n)}</option>`).join("")}</select></label><label>項目<select name="kind"><option value="coins">金幣</option><option value="gems">寶石</option>${S.items.map((i) => `<option value="${E(i[0])}">${E(i[1])}</option>`).join("")}</select></label><label>增減數量（負數為扣除）<input type="number" name="delta" required step="1"></label><button type="submit">確認增減</button></form><section><form id="create"><label>帳號<input name="name" required minlength="2" maxlength="24"></label><label>初始密碼<input name="password" type="password" required minlength="8"></label><button type="submit">新增帳號</button></form></section>${S.users.map((n) => `<article class="row"><b>${E(n)}</b><button data-user="${E(n)}" ${n === S.name ? "disabled" : ""}>刪除帳號</button></article>`).join("")}`;
@@ -177,8 +179,12 @@ document.addEventListener("submit", async (e) => {
       S = await api("adminAdjust", b);
       render();
       status("玩家資料已更新");
-    } else if (f.id === "newProduct") {
+    } else if (f.matches("#newProduct")) {
       b.price = Number(b.price);
+      if (f.elements.image.files.length) {
+        b.image = await productThumbnail(b.image);
+        delete b.source;
+      } else delete b.image;
       S = await api("adminCreateItem", b);
       render();
       status("商品已新增");
@@ -216,6 +222,39 @@ document.addEventListener("submit", async (e) => {
     status(err.message, true);
   } finally {
     button.disabled = false;
+  }
+});
+async function productThumbnail(file) {
+  if (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 2000000)
+    throw Error("請選擇 2 MB 內的 PNG、JPG 或 WebP 圖片");
+  const bitmap = await createImageBitmap(file).catch(() => { throw Error("圖片無法讀取，請重新選圖"); });
+  try {
+    const canvas = document.createElement("canvas");
+    for (const size of [384, 288, 224, 160, 112]) {
+      const scale = Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const src = canvas.toDataURL("image/webp", 0.84);
+      if (src.startsWith("data:image/webp;base64,") && src.length <= 32000) return src;
+    }
+    throw Error("無法壓縮圖片，請改用較小的圖片或支援 WebP 的瀏覽器");
+  } finally { bitmap.close(); }
+}
+document.addEventListener("change", async e => {
+  if (!e.target.matches("#newProduct [name=image]")) return;
+  const input = e.target, f = input.form, file = input.files[0], img = f.querySelector("img");
+  img.hidden = true;
+  f.elements.source.disabled = !!file;
+  status("");
+  if (!file) return;
+  try {
+    const src = await productThumbnail(file);
+    if (input.files[0] !== file) return;
+    img.src = src;
+    img.hidden = false;
+  } catch (err) {
+    if (input.files[0] === file) status(err.message, true);
   }
 });
 api("state")

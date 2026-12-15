@@ -1,0 +1,66 @@
+﻿@startuml
+!pragma layout smetana
+skinparam backgroundColor white
+skinparam defaultFontName Microsoft JhengHei
+skinparam defaultFontSize 16
+skinparam defaultFontColor #32294B
+skinparam titleFontSize 23
+skinparam titleFontColor #51348B
+skinparam shadowing false
+skinparam roundCorner 12
+skinparam padding 6
+skinparam nodesep 36
+skinparam ranksep 42
+skinparam ArrowColor #67588B
+skinparam ArrowFontSize 14
+skinparam ArrowFontColor #4B4264
+skinparam LineColor #745BA7
+skinparam DefaultTextAlignment center
+skinparam noteBackgroundColor #FFF2D9
+skinparam noteBorderColor #CC9950
+skinparam legendBackgroundColor #F6F4FC
+skinparam legendBorderColor #E5DFF4
+skinparam activityDiamondBackgroundColor #FFF2D9
+skinparam activityDiamondBorderColor #C0924E
+skinparam sequenceLifeLineBorderColor #9C8EB9
+skinparam sequenceGroupBackgroundColor #F5F1FE
+skinparam usecaseBackgroundColor #EEE8FC
+skinparam usecaseBorderColor #745BA7
+skinparam componentBackgroundColor #EEE8FC
+skinparam componentBorderColor #745BA7
+skinparam classBackgroundColor #EEE8FC
+skinparam classBorderColor #745BA7
+skinparam activityBackgroundColor #EEE8FC
+skinparam activityBorderColor #745BA7
+skinparam participantBackgroundColor #EEE8FC
+skinparam participantBorderColor #745BA7
+skinparam actorBackgroundColor #EEE8FC
+skinparam actorBorderColor #745BA7
+skinparam databaseBackgroundColor #EEE8FC
+skinparam databaseBorderColor #745BA7
+title nihonGo!!!   /   02    元件圖｜網頁版服務架構\n
+component "GitHub Pages\nwebsite 靜態檔案" as Pages
+package "玩家瀏覽器" {
+component "登入、遊戲與管理介面\nindex / game / admin" as UI
+component "對話與戰鬥預覽\npreview.js" as Preview
+component "API 請求\ncloud.js" as Cloud
+UI ..> Preview : 暫存進度與答案
+UI ..> Cloud : 提交操作
+}
+UI ..> Pages : 載入 HTML、JS、CSS 與圖片
+package "Google Apps Script" {
+component "請求入口與資料存取\nCode.gs" as API #DEF4EF
+component "操作驗證與結算\nActions.gs" as Act #DEF4EF
+component "教學與出題\nKana.gs / Deck.gs" as Deck #DEF4EF
+component "分表讀寫\nRows.gs" as Rows #DEF4EF
+API ..> Act : 執行操作
+Act ..> Deck : 建立題組
+API ..> Rows : 載入與保存
+}
+Cloud ..> API : HTTPS POST
+database "Google Sheets\n玩家、物品、題庫、工作階段與地圖" as Sheet #FFF2D9
+Rows ..> Sheet : 讀取與差異寫入
+legend bottom
+虛線指向被使用的元件。圖中採用 V33_ROWS 分表模式。
+endlegend
+@enduml

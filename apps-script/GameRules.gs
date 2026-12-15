@@ -416,6 +416,11 @@ function makeQuestion(u) {
 }
 
 function initializeCatalog() {
+  // 舊商品表可能缺少基礎飼料。保留自訂價格及真正的下架狀態。
+  const food = db.items.find(i => i[0] === "food");
+  if (!food) db.items.push(INITIAL().items.find(i => i[0] === "food"));
+  else if (typeof food[7] === "string" && /^(false|0)$/i.test(food[7].trim()))
+    food[7] = false;
   for (const [id, name, price, category] of [
     ["asset16", "圓地毯", 120, "家具"],
     ["asset17", "花地毯", 120, "家具"],

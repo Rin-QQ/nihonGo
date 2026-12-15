@@ -24,6 +24,7 @@ async function test() {
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage();
   page.setDefaultTimeout(4000);
+  page.setDefaultNavigationTimeout(15000);
   page.on("pageerror", (e) => {
     errors.push(e.message);
     console.log(e.message);
@@ -196,7 +197,7 @@ async function test() {
     render();
   });
   await click(".market");
-  await click("[data-action=buy]");
+  await click('[data-action=buy][data-args*="sofa"]');
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing"),
   );
@@ -780,6 +781,30 @@ async function test() {
   await click(".return-home");
   await checkIdleHero();
   await page.keyboard.press("Control+Shift+m");
+  await click("details:has(#newProduct) summary");
+  await page.fill("#newProduct [name=id]", "upload-test");
+  await page.fill("#newProduct [name=name]", "圖片測試");
+  await page.fill("#newProduct [name=price]", "30");
+  await page.setInputFiles("#newProduct [name=image]", {
+    name: "test.png", mimeType:"image/png", buffer:require("node:fs").readFileSync("website/assets/item-food"),
+  });
+  await page.waitForSelector("#newProduct img:not([hidden])");
+  await click("#newProduct button");
+  await page.waitForSelector("[data-item=upload-test]");
+  await page.reload();
+  await page.waitForSelector("[data-item=upload-test]");
+  assert.ok(await page.locator("article:has([data-item=upload-test]) img").evaluate(async img => {
+    await img.decode();
+    return img.src.startsWith("data:image/webp;base64,") && img.src.length <= 32000;
+  }));
+  await click('a[href="game.html"]');
+  await click("[data-overlay=shop]");
+  await page.waitForSelector(".shop-scroll section");
+  assert.match(await page.locator(".shop-scroll section").first().innerText(), /飼料/);
+  await page.locator(".shop-scroll section").filter({hasText:"圖片測試"}).locator("img").evaluate(img=>img.decode());
+  console.log("PASS food and uploaded product in shop");
+  await page.keyboard.press("Control+Shift+m");
+  await page.waitForSelector("[data-item=upload-test]");
   await click("[data-tab=accounts]");
   await page.waitForSelector("#adjust");
   await page.selectOption("#adjust [name=name]", "tester");

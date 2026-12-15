@@ -984,6 +984,11 @@ function makeQuestion(u) {
 }
 
 function initializeCatalog() {
+  // 舊商品表可能缺少基礎飼料。保留自訂價格及真正的下架狀態。
+  const food = db.items.find(i => i[0] === "food");
+  if (!food) db.items.push(INITIAL().items.find(i => i[0] === "food"));
+  else if (typeof food[7] === "string" && /^(false|0)$/i.test(food[7].trim()))
+    food[7] = false;
   for (const [id, name, price, category] of [
     ["asset16", "圓地毯", 120, "家具"],
     ["asset17", "花地毯", 120, "家具"],
@@ -1702,6 +1707,13 @@ function dispatch(a, b, token) {
         "商品資料錯誤或 ID 重複",
       );
       let source = db.items.find((x) => x[0] === b.source);
+      if (b.image !== undefined) {
+        assert(typeof b.image === "string" && b.image.length <= 32000 &&
+          b.image.length > 64 && (b.image.length - 23) % 4 === 0 &&
+          /^data:image\/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQVlA4[A-Za-z0-9+/]+={0,2}$/.test(b.image),
+          "商品圖片格式不符或容量過大，請重新選圖");
+        source = [null, null, null, b.category, "", "", null, false, b.image, crypto.randomUUID()];
+      }
       assert(
         source && source[3] === b.category && !source[6],
         "請選擇同類型非專用服裝的既有圖片",
@@ -1716,6 +1728,7 @@ function dispatch(a, b, token) {
         null,
         false,
         source[8] || "item-" + source[0],
+        ...(source[9] ? [source[9]] : []),
       ]);
     }
     if (a === "adminDeleteUser") {
@@ -1780,7 +1793,18 @@ function dispatch(a, b, token) {
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
-  return { ...state(u), ...managementView(u), ...result };
+  const view = state(u);
+  // 已載入的圖片只傳版本識別碼。不可改動 db.items，以免空值寫回商品表。
+  if (Array.isArray(b.knownImages) && b.knownImages.length) {
+    const known = new Set(b.knownImages);
+    view.items = view.items.map(i => {
+      if (!i[9] || !known.has(i[9]) || !String(i[8]).startsWith("data:image/webp;base64,")) return i;
+      const copy = i.slice();
+      copy[8] = null;
+      return copy;
+    });
+  }
+  return { ...view, ...managementView(u), ...result };
 }
 
 function resumeReview(u, id) {

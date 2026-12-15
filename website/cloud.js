@@ -1,3 +1,8 @@
+const productImages = new Map();
+function productSrc(key) {
+  return String(key).startsWith("data:image/webp;base64,")
+    ? key : "assets/" + encodeURIComponent(key);
+}
 // Session-scoped display cache; never authoritative for transactions.
 window.gameVerified = false;
 function readGameCache() {
@@ -36,7 +41,7 @@ async function cloudApi(action, data = {}) {
       redirect: "follow",
       credentials: "omit",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      body: JSON.stringify({ action, data, token }),
+      body: JSON.stringify({ action, data: productImages.size ? { ...data, knownImages: [...productImages.keys()] } : data, token }),
     });
     const v = await r.json();
     if (v.error) throw Error(v.error);
@@ -49,6 +54,11 @@ async function cloudApi(action, data = {}) {
       sessionStorage.removeItem("nihongo.v34.cache");
       window.gameVerified = false;
     } else if (v.name && Array.isArray(v.items)) {
+      for (const i of v.items) {
+        if (!i[9]) continue;
+        if (String(i[8]).startsWith("data:image/webp;base64,")) productImages.set(i[9], i[8]);
+        else if (!i[8] && productImages.has(i[9])) i[8] = productImages.get(i[9]);
+      }
       window.gameVerified = true;
       try {
         sessionStorage.setItem(
