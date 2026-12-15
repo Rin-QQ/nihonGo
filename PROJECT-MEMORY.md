@@ -98,3 +98,8 @@ website/shop.js 的 queuePurchase、settlePurchase 管理購買佇列。availabl
 ## 2026-12-16 冒險與成長
 
 玩家要求教材分級、通關 BOSS 再進階，保留低階複習。先完善五十音與 N5，未新增其他級別教材。故事要綁定同一村民及實際歷史。管理員清除主要限學習；家具下架只隱藏，保留紀錄與既有擺設。禁止等待文案，成長時可用「長大中」。
+
+
+## 2026-12-16 小屋、足跡與 N5 首領
+
+以 6c449ce 為修改前基準。回復小屋與登場效果可分別還原 app.js、runtime.css 和入口相關區段。課程分行涉及 course-rows.js、journey.js、learn.js、app.js、管理頁與 Management.gs。N5 新題在 GameRules.gs 末接原三題。回復後端時用 build.cjs 重建雙檔，並同步相應測試。已新增的管理員覆寫資料需先核對索引。

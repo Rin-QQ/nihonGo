@@ -16,12 +16,10 @@ function managementPanel() {
     panel.insertAdjacentHTML(
       "afterbegin",
       "<details><summary>教學補充</summary>" +
-        S.lessons
-          .map(
+        courseList(
             (l, i) =>
               `<button data-manage="adminLesson" data-index="${i}">${E(l.title)}</button>`,
-          )
-          .join("") +
+          ) +
         "</details><details><summary>正式 BOSS 題庫</summary>" +
         Object.entries(S.bank)
           .map(([level, rows]) =>

@@ -105,6 +105,9 @@ async function test() {
     { times: 1 },
   );
   await login("tester");
+  await page.waitForFunction(()=>document.querySelector(".room-bg")?.naturalWidth>0);
+  console.log("PASS shelves room", await page.evaluate(()=>performance.getEntriesByType("resource").filter(e=>e.name.endsWith("/assets/room")).map(e=>[e.initiatorType, Math.round(e.duration)])));
+  assert.ok(await page.evaluate(()=>document.querySelector("#room > .room-bg")===roomBackground));
   await checkIdleHero();
   assert.equal(
     await page.locator(".room-person .sprite").getAttribute("data-hd"),
@@ -407,6 +410,19 @@ async function test() {
     await page.waitForFunction(i=>S.look.hero===String(i) && !busy && document.querySelector(".hero-select img").src.endsWith("hero-"+i+"-front"),i);
   }
   await click(".travel-hint");
+  await page.evaluate(()=>{
+    const saved = S;
+    S = {...S, learned:46, kanaBeforePass:46, kanaExtra:58};
+    render();
+    S = saved;
+    document.querySelector(".overlay-journey").style.setProperty("height","240px","important");
+  });
+  assert.equal(await page.locator(".waypoints button").count(),27);
+  await page.locator(".overlay-journey").hover();
+  await page.mouse.wheel(0,3000);
+  await page.waitForFunction(()=>document.querySelector(".overlay-journey").scrollTop>0);
+  console.log("PASS shelves 104 kana grouped, scroll");
+  await page.evaluate(()=>render());
   await click('[data-warp="home"]');
   await click("[data-overlay=kana]");
   assert.equal(await page.locator(".kana-review button").count(), 107);
@@ -496,7 +512,10 @@ async function test() {
   await click(".travel-hint");
   await click('[data-warp="0"]');
   assert.ok(await page.evaluate(()=>replay===0 && position===route.events[0].x && S.learned===5));
-  await click("[data-replay]");
+  for (let i=0;i<5;i++) {
+    assert.equal(await page.evaluate(()=>current.lessons[replay]),i);
+    await click("[data-replay]");
+  }
   await click(".travel-hint");
   await click('[data-warp="latest"]');
   assert.ok(await page.evaluate(()=>position===route.farthest && S.learned===5));
@@ -673,7 +692,12 @@ async function test() {
     render();
   });
   await click("[data-overlay=boss]");
+  await page.evaluate(()=>localStorage.delay="900");
   await page.locator("[data-action=bossStart]").last().click();
+  await page.waitForSelector(".boss-alert");
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  await page.waitForSelector(".boss-alert",{state:"detached"});
+  console.log("PASS shelves boss entrance");
   await page.waitForSelector("[data-action=answer]");
   const battleBounds = async () =>
     Promise.all(
@@ -907,6 +931,7 @@ async function test() {
     courses.filter((x) => /^(假名|濁音|半濁音|拗音)/.test(x)),
     ["假名"],
   );
+  assert.equal(await page.locator("#question optgroup option").count(),28);
   assert.ok(courses.includes("村莊問候"));
   const questionLessons = [];
   page.on("request", (req) => {
@@ -926,11 +951,19 @@ async function test() {
   }
   await click("#question button");
   await click("[data-edit-question]");
-  assert.equal(await page.locator("#question select").inputValue(), "kana");
+  assert.equal(await page.locator("#question select").inputValue(), "row:10");
   await page.fill("#question [name=prompt]", "請選擇正確讀音");
   await click("#question button");
   await page.waitForSelector("#question:not([data-edit])");
   assert.deepEqual(questionLessons, [11, 11]);
+  const lastRow = await page.locator("#question optgroup option").last().getAttribute("value");
+  await page.selectOption("#question select",lastRow);
+  for (const [key,val] of Object.entries({
+    prompt:"「ぴゅ」的羅馬音？", answer:"pyu", option2:"pya", option3:"pyo", option4:"byu"
+  })) await page.fill("#question [name="+key+"]",val);
+  await click("#question button");
+  await page.waitForFunction(()=>S.extra.some(q=>q.answer==="pyu" && S.lessons[q.lesson].pairs[0][0]==="ぴゅ"));
+  console.log("PASS shelves admin row edit and contracted kana");
   await click("[data-tab=rules]");
   await page.waitForSelector("[data-rule]");
   const eliteField = page.locator("[data-rule=eliteReward]");

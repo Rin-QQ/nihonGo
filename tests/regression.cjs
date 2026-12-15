@@ -288,8 +288,15 @@ function regression() {
   check.equal(rules().bossReward,1000);
   check.throws(()=>admin("adminRules",{...rules(),bossReward:-1}));
   admin("adminRules",{...rules(),eliteReward:200,bossReward:1200});
+  check.equal(new Set(bossBank.N5.map(row=>row[0])).size,43);
+  for(const row of bossBank.N5){
+    check.equal(row.length,6);
+    check.equal(row[0].split("（　）").length,2);
+    check.equal(new Set(row.slice(1,5)).size,4);
+  }
   const bossBefore=player.coins;
   play("bossStart",{level:"N5"});
+  check.equal(new Set([player.battle.q,...player.battle.queue].map(q=>q.text)).size,41);
   while(player.battle){
     const q=player.battle.q;
     play("answer",{id:q.id,answer:q.answer});

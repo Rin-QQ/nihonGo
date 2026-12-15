@@ -458,3 +458,50 @@ body[data-page="world"] .lesson-content .speaker {
 
 .growing { color:#8b4c21; font-weight:bold; }
 @media (prefers-reduced-motion:no-preference) { .growing { animation:quiz-in .5s infinite alternate; } }
+
+/* 房間圖片未抵達時也有底色，入口和實景共用同一張圖。 */
+body[data-page="home"] main,
+body[data-page="home"] .room-stage {
+  background: radial-gradient(ellipse at 35% 30%, #ffedbd, #c99064 70%, #875648) !important;
+}
+body[data-page="home"] main > .room-bg { inset: 0; }
+.scene-overlay.overlay-journey {
+  display: block !important;
+  overflow: hidden auto !important;
+  scrollbar-width: thin !important;
+  touch-action: pan-y;
+  padding-bottom: 2rem !important;
+}
+.scene-overlay.overlay-journey::-webkit-scrollbar { display: block; width: 9px; }
+.overlay-journey [data-close-overlay] {
+  position: sticky !important;
+  float: right;
+  top: 0 !important;
+  z-index: 2;
+}
+.overlay-journey .waypoints {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+.overlay-journey .waypoints button { touch-action: pan-y; white-space: normal; }
+.overlay-journey small { display: block; opacity: .76; font-size: .75em; }
+.boss-alert {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3vw;
+  background: linear-gradient(172deg, #210f25bb 25%, #782432 26%, #371735 73%, #210f25bb 74%);
+  color: #ffdf90;
+  font-size: clamp(22px, 4vw, 64px);
+  text-shadow: 0 3px 6px #220820;
+  animation: boss-arrive .28s ease-out;
+}
+.boss-alert img { width: min(40vw, 52vh); animation: boss-glow 1.4s ease-in-out infinite alternate; }
+@keyframes boss-arrive { from { transform: translateX(-12%); opacity: .3; } }
+@keyframes boss-glow { to { transform: scale(1.06); filter: drop-shadow(0 0 18px #ffb740); } }
+@media (prefers-reduced-motion: reduce) {
+  .boss-alert, .boss-alert img { animation: none; }
+}

@@ -38,9 +38,20 @@ function isKanaCourse(lesson) {
       /^(假名|濁音|半濁音|拗音)\s/.test(lesson.title))
   );
 }
+function courseList(renderLesson) {
+  const rows = courseRows(S.lessons);
+  const kana = rows.filter(row => row.kana).map(row =>
+    '<details><summary>' + E(row.label) + '</summary>' +
+    row.indices.map(i => renderLesson(S.lessons[i], i)).join("") + '</details>');
+  return '<details><summary>五十音</summary>' + kana.join("") + '</details>' +
+    rows.filter(row => !row.kana).map(({indices:[i]}) => renderLesson(S.lessons[i], i)).join("");
+}
 function questionCourses() {
   return (
     '<option value="kana">假名</option>' +
+    '<optgroup label="五十音">' + courseRows(S.lessons).filter(row => row.kana)
+      .map(row => '<option value="row:'+row.indices[0]+'">'+E(row.label)+'</option>').join("") +
+    '</optgroup>' +
     S.lessons
       .map((l, i) =>
         isKanaCourse(l) ? "" : `<option value="${i}">${E(l.title)}</option>`,
@@ -49,6 +60,14 @@ function questionCourses() {
   );
 }
 function questionLesson(data, editId) {
+  if (String(data.lesson).startsWith("row:")) {
+    const start = Number(data.lesson.slice(4));
+    const row = courseRows(S.lessons).find(row => row.indices[0] === start);
+    const previous = S.extra.find(q => q.id === editId)?.lesson;
+    if (row.indices.includes(previous)) return previous;
+    return row.indices.find(i => S.lessons[i].pairs.some(([glyph]) =>
+      data.prompt.includes("「" + glyph + "」"))) ?? start;
+  }
   if (data.lesson !== "kana") return Number(data.lesson);
   const old = S.extra.find((q) => q.id === editId);
   if (old && isKanaCourse(S.lessons[old.lesson])) return old.lesson;
@@ -83,7 +102,7 @@ function render() {
   } else if (tab === "accounts") {
     p.innerHTML = `<h2>帳號管理</h2><form id="adjust"><label>玩家<select name="name">${S.users.map((n) => `<option>${E(n)}</option>`).join("")}</select></label><label>項目<select name="kind"><option value="coins">金幣</option><option value="gems">寶石</option>${S.items.map((i) => `<option value="${E(i[0])}">${E(i[1])}</option>`).join("")}</select></label><label>增減數量（負數為扣除）<input type="number" name="delta" required step="1"></label><button type="submit">確認增減</button></form><section><form id="create"><label>帳號<input name="name" required minlength="2" maxlength="24"></label><label>初始密碼<input name="password" type="password" required minlength="8"></label><button type="submit">新增帳號</button></form></section>${S.users.map((n) => `<article class="row"><b>${E(n)}</b><button data-user="${E(n)}" ${n === S.name ? "disabled" : ""}>刪除帳號</button></article>`).join("")}`;
   } else {
-    p.innerHTML = `<h2>題庫管理</h2><section><form id="question"><label>課程<select name="lesson">${questionCourses()}</select></label><label>題目<input name="prompt" required maxlength="160"></label>${["answer", "option2", "option3", "option4"].map((n, i) => `<label>${i ? "干擾選項 " + i : "正確答案"}<input name="${n}" required maxlength="80"></label>`).join("")}<label>解析<textarea name="explanation" maxlength="240"></textarea></label><button type="submit">新增題目</button></form></section><h3>自訂題目</h3>${S.extra.map((q) => `<article><b>${E(q.prompt)}</b><p>答案：${E(q.answer)}｜${E(q.options.join("、"))}</p><p>${E(q.explanation)}</p><button data-edit-question="${E(q.id)}">修改題目</button><button data-question="${E(q.id)}">刪除題目</button></article>`).join("")}<h3>內建課程題庫（唯讀）</h3>${S.lessons.map((l) => `<details><summary>${E(l.title)}</summary>${l.pairs.map((x) => `<p>${E(x[0])} — ${E(x[1])}</p>`).join("")}</details>`).join("")}`;
+    p.innerHTML = `<h2>題庫管理</h2><section><form id="question"><label>課程<select name="lesson">${questionCourses()}</select></label><label>題目<input name="prompt" required maxlength="160"></label>${["answer", "option2", "option3", "option4"].map((n, i) => `<label>${i ? "干擾選項 " + i : "正確答案"}<input name="${n}" required maxlength="80"></label>`).join("")}<label>解析<textarea name="explanation" maxlength="240"></textarea></label><button type="submit">新增題目</button></form></section><h3>自訂題目</h3>${S.extra.map((q) => `<article><b>${E(q.prompt)}</b><p>答案：${E(q.answer)}｜${E(q.options.join("、"))}</p><p>${E(q.explanation)}</p><button data-edit-question="${E(q.id)}">修改題目</button><button data-question="${E(q.id)}">刪除題目</button></article>`).join("")}<h3>內建課程題庫（唯讀）</h3>${courseList((l) => `<details><summary>${E(l.title)}</summary>${l.pairs.map((x) => `<p>${E(x[0])} — ${E(x[1])}</p>`).join("")}</details>`)}`;
   }
   managementPanel();
 }
@@ -131,7 +150,7 @@ document.addEventListener("click", async (e) => {
         f = $("#question");
       f.dataset.edit = q.id;
       for (const [k, v] of Object.entries({
-        lesson: isKanaCourse(S.lessons[q.lesson]) ? "kana" : q.lesson,
+        lesson: isKanaCourse(S.lessons[q.lesson]) ? "row:" + courseRows(S.lessons).find(row => row.indices.includes(Number(q.lesson))).indices[0] : q.lesson,
         prompt: q.prompt,
         answer: q.answer,
         option2: q.options.filter((x) => x !== q.answer)[0],

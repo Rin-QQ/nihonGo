@@ -106,7 +106,7 @@ function learnView() {
   const next = !last
     ? "<button data-next-line>下一句 →</button>"
     : replay >= 0
-      ? `<button data-replay>${S.kanaPassed ? "結束對話" : "下一課 →"}</button>`
+      ? `<button data-replay>${replay + 1 >= current.lessons.length ? "結束對話" : "下一個 →"}</button>`
       : btn(S.kanaPassed ? "結束對話" : "下一課 →", "learn", { index });
   return `<div class="lesson-strip"><div class="lesson-content"><strong class="speaker ${right ? "speaker-right" : "speaker-left"}">${E(name)}</strong>${content}</div><div class="lesson-actions"><button aria-label="朗讀" data-speak="${E(jp.replace(/\[[^\]]+\]/g, ""))}">♪</button>${kana ? "" : `<button data-ask aria-expanded="${asking}">${asking ? "收起" : "追問"}</button>`}${next}</div></div>`;
 }

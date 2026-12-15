@@ -184,7 +184,7 @@ function saveQuestion(a, b) {
     options.every((x) => x && x.length <= 80) &&
       new Set(options).size === 4 &&
       b.prompt.length <= 160 &&
-      (b.lesson < 46 || String(b.explanation || "").trim()) &&
+      (b.lesson < 46 || b.lesson >= lessons.length || String(b.explanation || "").trim()) &&
       String(b.explanation || "").length <= 240,
     "需要四個不同選項及非假名題解析",
   );

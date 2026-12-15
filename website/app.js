@@ -169,6 +169,7 @@ async function act(a, b = {}) {
   busy = true;
   $("#notice").textContent = "";
   document.body.classList.add("syncing");
+  const entrance = a === "bossStart" ? bossEntrance(b.level) : null;
   try {
     if (openingMonster && !(await openingMonster)) return;
     await flushPreviews(a);
@@ -277,6 +278,7 @@ async function act(a, b = {}) {
     } catch {}
     $("#notice").textContent = e.message;
   } finally {
+    entrance?.remove();
     savingLesson = false;
     busy = false;
     document.body.classList.remove("syncing");
@@ -328,6 +330,16 @@ const petIcon = (n, stage = "adult", hat = false) =>
   );
 const product = (i) => asset(i[8] || "item-" + i[0], i[1]);
 const isConsumable = (i) => i[0] === "food" || i[3] === "道具";
+function bossEntrance(level) {
+  const boss = bosses.find(row => row[0] === level);
+  if (!boss) return;
+  const alert = document.createElement("div");
+  alert.className = "boss-alert";
+  alert.setAttribute("role", "status");
+  alert.innerHTML = '<img alt="" src="assets/source-' + boss[2] + '"><strong>⚠ BOSS 現身<br>' + boss[0] + ' · ' + boss[1] + '</strong>';
+  document.body.append(alert);
+  return alert;
+}
 const bosses = [
   ["N5", "岩石巨像", 3],
   ["N4", "暗影魔蛛", 4],
@@ -337,6 +349,16 @@ const bosses = [
 ];
 function bossAsset(level) {
   return "source-" + bosses.find((x) => x[0] === level)?.[2];
+}
+// 保留已解碼的同一張背景，開啟面板或重繪家具都不重新抓圖。
+const roomBackground = document.querySelector("main > .room-bg");
+if (roomBackground) {
+  const retryRoom = () => {
+    roomBackground.onerror = () => { roomBackground.hidden = true; };
+    roomBackground.src = "assets/room?retry=1";
+  };
+  roomBackground.onerror = retryRoom;
+  if (roomBackground.complete && !roomBackground.naturalWidth) retryRoom();
 }
 function render() {
   let originalPage = page,
@@ -348,7 +370,7 @@ function render() {
     btn("↪", "logout") + (page === "home" ? "" : link("home", "⌂"));
   let h = "";
   if (page === "home") {
-    h = `<div class="room-stage ${editing ? "placing" : ""}" id="room"><img class="room-bg" src="assets/room" alt="斜視角木屋"><div class="room-title">${E(S.houseName || "我的小屋")} </div><a class="scene-icon market" href="#" data-overlay="shop" aria-label="商店及背包">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character" aria-label="人物及寵物">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><button class="room-edit" data-edit> ${sceneIcon("decorate", editing ? "完成佈置" : "佈置小屋")}</button><button class="room-name" data-name-house>${sceneIcon("name", "命名小屋")}</button>${
+    h = `<div class="room-stage ${editing ? "placing" : ""}" id="room"><div class="room-title">${E(S.houseName || "我的小屋")} </div><a class="scene-icon market" href="#" data-overlay="shop" aria-label="商店及背包">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character" aria-label="人物及寵物">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><button class="room-edit" data-edit> ${sceneIcon("decorate", editing ? "完成佈置" : "佈置小屋")}</button><button class="room-name" data-name-house>${sceneIcon("name", "命名小屋")}</button>${
       editing ? furnitureBar() : ""
     }<div class="room-person" style="left:${roomX}%;top:${roomY + Math.max(0, roomY - 85) * 2.8}%;height:${roomHeight()}%">${avatar()}</div>${S.pets.map((p, i) => `<div class="room-pet" data-pet-index="${i}" style="left:${43 + i * 8}%;top:82%">${p.wear ? asset("item-" + p.wear, p.name) : petIcon(p.name, p.feeds < S.rules.growth ? "young" : "adult", p.hat)}</div>`).join("")}${Object.entries(
       S.room,
@@ -415,6 +437,7 @@ function render() {
   let scrollBefore = (m.querySelector(".shop-scroll") || m).scrollTop;
   rememberBagScroll();
   m.innerHTML = h;
+  if (roomBackground && m.querySelector("#room")) m.querySelector("#room").prepend(roomBackground);
   m.classList.toggle("shop-scroll", page === "shop" && !overlay);
   m.querySelector(".scene-overlay")?.classList.toggle(
     "shop-scroll",
@@ -515,7 +538,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (b.hasAttribute("data-replay")) {
-    if (++replay >= current.lessons.length || S.kanaPassed) {
+    if (++replay >= current.lessons.length) {
       replay = -1;
       current = null;
       encounter = "walk";
@@ -775,25 +798,33 @@ async function refreshCatalog() {
 window.addEventListener("focus", refreshCatalog);
 
 // V12: pet movement uses independent floor anchors; no player save mutations.
-const petFrames = new Map(), catDirections = new Map();
+// 只在角色實際使用該影格時下載，避免登入時搶占小屋頻寬。
+class PetImages extends Map {
+  get(key) {
+    const src = super.get(key);
+    if (typeof src !== "string") return src;
+    const image = new Image();
+    image.src = src;
+    this.set(key, image);
+    return image;
+  }
+}
+const petFrames = new PetImages(), catDirections = new PetImages();
 if (page !== "index") {
   for (const n of Object.keys(petKeys))
     for (let f = 0; f < 4; f++) {
-      let im = new Image();
       const prefix = ["雞", "鴨子", "兔子"].includes(n) ? "clean-" : "petwalk-";
-      im.src = "assets/" + prefix + petKeys[n] + "-" + f;
+      const im = "assets/" + prefix + petKeys[n] + "-" + f;
       petFrames.set(n + ":" + f, im);
     }
   for (const n of Object.keys(petKeys))
     for (let f = 0; f < 4; f++) {
-      let im = new Image();
-      im.src = "assets/petwalk-" + petKeys[n] + "-young-" + f;
+      const im = "assets/petwalk-" + petKeys[n] + "-young-" + f;
       petFrames.set(n + "-young:" + f, im);
     }
   for (let i = 0; i < 15; i++)
     for (let f = 0; f < 4; f++) {
-      let im = new Image();
-      im.src = "assets/wearwalk-" + i + "-" + f;
+      const im = "assets/wearwalk-" + i + "-" + f;
       petFrames.set("petwear-" + i + ":" + f, im);
     }
   for (const [key, prefix] of [
@@ -803,8 +834,7 @@ if (page !== "index") {
   ])
     for (let r = 0; r < 4; r++)
       for (let f = 0; f < 4; f++) {
-        let im = new Image();
-        im.src = "assets/" + prefix + "-dir" + r + "-" + f;
+        const im = "assets/" + prefix + "-dir" + r + "-" + f;
         catDirections.set(key + ":" + r + ":" + f, im);
       }
 }

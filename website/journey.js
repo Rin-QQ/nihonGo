@@ -117,7 +117,7 @@ function routeLabel() {
   const location = route.events.findLast(e => e.x <= position && e.lessons?.length);
   const lesson = location && S.lessons[location.lessons[0]];
   return "⌖ " + meters + " m · " + (lesson?.level || (S.kanaPassed ? "N5" : "新手村")) +
-    " · " + (lesson?.title || "起點") + " ｜ 定位";
+    " · " + (lesson ? courseRows(S.lessons).find(row => row.indices.includes(location.lessons[0])).label : "起點") + " ｜ 定位";
 }
 function learnedCourse(i) {
   const l = S.lessons[i];
@@ -132,32 +132,40 @@ function routePanel() {
     for (const i of event.lessons || []) rows.set(i, event.x);
   }
   const stops = new Map();
-  for (const [i, lesson] of S.lessons.entries()) {
-    if (!learnedCourse(i)) continue;
-    const level = lesson.level || "新手村";
+  const courses = courseRows(S.lessons);
+  for (const row of courses) {
+    const learned = row.indices.filter(learnedCourse);
+    if (!learned.length) continue;
+    const i = learned[0];
+    const level = row.kana ? "五十音" : S.lessons[i].level || "N5";
     if (!stops.has(level)) stops.set(level,[]);
-    const meter = rows.has(i) ? Math.floor(rows.get(i) / 10) + " m" : "複習";
-    stops.get(level).push('<button data-warp="'+i+'">'+meter+" · "+E(lesson.title)+"</button>");
+    const anchor = learned.find(n => rows.has(n));
+    const meter = anchor != null ? Math.floor(rows.get(anchor) / 10) + " m" : "複習";
+    stops.get(level).push('<button data-warp="'+i+'">'+E(row.label)+' <small>'+meter+'</small></button>');
   }
   const stage = S.requiredBoss ? "下一關 · "+E(S.requiredBoss)+" BOSS" :
-    S.nextLesson != null ? "下一課 · "+E(S.lessons[S.nextLesson].title) :
+    S.nextLesson != null ? "下一課 · "+E(courses.find(row => row.indices.includes(S.nextLesson))?.label) :
     S.kanaPassed ? "已完成目前教材" : "五十音畢業挑戰";
   return '<h1>冒險足跡</h1><p>A / D 或 ← / → 移動，點選學過的課程即可複習。</p><p>'+stage+'</p><button data-warp="home">回到起點</button> '+
     '<button data-warp="latest">回到最遠足跡</button>'+
     [...stops].map(([level,buttons])=>'<h2>'+E(level)+' · '+buttons.length+' 課</h2><div class="waypoints">'+buttons.join("")+'</div>').join("");
 }
+function coursesForReview(index) {
+  return courseRows(S.lessons).find(row => row.indices.includes(index))?.indices.filter(learnedCourse) || [];
+}
 function warpTo(value) {
   if (overlay !== "journey" || S.battle || busy || pendingLessons.length || encounter === "npc") return;
   const index = Number(value);
   if (Number.isInteger(index) && !learnedCourse(index)) return;
-  const point = route.events.find(e => e.lessons?.includes(index));
+  const indices = coursesForReview(index);
+  const point = route.events.find(e => e.lessons?.some(i => indices.includes(i)));
   position = value === "home" ? 0 : value === "latest" ? route.farthest || 0 : point?.x ?? position;
   camera = position - heroScreen * innerWidth / 100;
   current = null;
   replay = -1;
   encounter = "walk";
   if (Number.isInteger(index)) {
-    current = { id: "review-"+index, x:position, type:"npc", skin:point?.skin ?? S.lessons[index].villager ?? 7, lessons:[index] };
+    current = { id: "review-"+index, x:position, type:"npc", skin:point?.skin ?? S.lessons[index].villager ?? 7, lessons:indices };
     replay = 0;
     turnKey = "";
     encounter = "npc";
