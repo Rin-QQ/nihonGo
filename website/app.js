@@ -35,7 +35,18 @@ let replay = -1,
   route = { events: [], next: 140, reviewed: 0, respawnV17: true },
   camera = 0,
   heroScreen = 25;
-// 到達另一個事件點後才恢復舊怪，避免結算或逃跑後原地連戰。
+// 擊敗冷卻跟著地點走，複習和原路線共用。逃跑仍可在折返後重挑。
+const respawnDelay = 180000;
+function monsterReady(event, now) {
+  if (event.type !== "monster") return true;
+  const until = route.cooldowns?.[event.x];
+  if (until > now) return false;
+  if (until) {
+    delete route.cooldowns[event.x];
+    event.skin = 69 + Math.floor(Math.random() * 5);
+  }
+  return true;
+}
 function refreshMonstersAt(x) {
   for (const event of travelEvents()) {
     if (event.type !== "monster" || event.x === x) continue;
@@ -64,6 +75,7 @@ function loadRoute() {
       }
       r.farthest = Math.max(r.farthest || 0,r.position || 0,r.events.at(-1)?.x || 0);
       route = r;
+      for (const [x,until] of Object.entries(route.cooldowns || {})) if (until <= Date.now()) delete route.cooldowns[x];
       position = r.position || 0;
       const end = Math.max(position, route.events.at(-1)?.x || 0);
       // 舊存檔只修正失效的生成座標，正常路線保留原本的間距。
@@ -157,7 +169,12 @@ async function act(a, b = {}) {
   }
   if (a === "flee") return leaveBattle();
   if (a === "kanaAnswer" && previewKana(b)) return;
-  if (a === "start" && b.kind === "小怪" && !S.battle && S.practice?.length && !pendingLessons.length) {
+  if (a === "start" && b.kind === "小怪" && S.kanaPassed && route.topic &&
+      route.topic.index < S.learned && (route.topic.variant || route.topic.index !== S.learned-1)) {
+    b.reviewLesson = route.topic.index;
+    b.variant = route.topic.variant;
+  }
+  if (a === "start" && b.kind === "小怪" && b.reviewLesson == null && !S.battle && S.practice?.length && !pendingLessons.length) {
     openPreparedMonster(S.practice);
     return;
   }
@@ -201,6 +218,7 @@ async function act(a, b = {}) {
       resumeId = "";
     }
     feedback = S.feedback || "";
+    if (a === "start" && b.reviewLesson != null) delete route.topic;
     if (a === "bossStart") {
       overlay = "";
       current = null;
@@ -230,13 +248,16 @@ async function act(a, b = {}) {
       encounter = "victory";
       if (current) {
         let e = travelEvents().find((e) => e.id === current.id);
-        if (e) e.dead = true;
+        if (e?.type === "monster") {
+          route.cooldowns ??= {};
+          route.cooldowns[e.x] = Date.now() + respawnDelay;
+        }
       }
       current = null;
       saveRoute();
     }
     if (!(savingLesson && S.battle && current !== teacher)) render();
-    if (a === "answer" && !S.battle) $("#notice").textContent = feedback;
+    if (a === "answer" && !S.battle) $("#notice").textContent = "勝利！ " + (feedback.match(/\+[0-9]+ SSB/)?.[0] || "");
     if (a === "answer" && !S.wrong)
       document
         .querySelector(".encounter")
@@ -458,8 +479,7 @@ function render() {
     page = overlay;
   }
   if (page === "kana") h = kanaPanel();
-  if (page === "boss")
-    h = `<h1>JLPT BOSS 挑戰</h1><p>自由選擇難度 · 擊敗首領可獲得 ${S.rules.bossReward ?? S.rules.reward} SSB · 題庫試行版</p><div class="boss-grid">${bosses.map(([level, name, id]) => `<section><img src="assets/source-${id}" alt="${name}"><h2>${level} · ${name}</h2><p>${S.rules.boss} HP · 通關 ${S.bossWins?.[level] || 0} 次</p>${btn("挑戰", "bossStart", { level }, !!S.battle || (!S.admin && !S.kanaPassed))}</section>`).join("")}</div>`;
+  if (page === "boss") h = bossMenu();
   if (page === "shop") h = shopView();
   if (page === "bag") h = bagView();
   if (page === "pets" || page === "character") h = petsView();
@@ -646,16 +666,21 @@ document.addEventListener("click", async (e) => {
     )
       return;
     if (a === "logout") {
+      if (busy) return;
+      const effect = showPassage(true);
+      keys.clear();
+      let leaving = false;
       try {
-        if (busy) return;
         busy = true;
         if (openingMonster && !(await openingMonster)) return;
         await flushPreviews(a);
         await api(a);
-        location.href = "index.html";
+        location.replace("index.html");
+        leaving = true;
       } catch (e) {
         $("#notice").textContent = e.message;
       } finally {
+        if (!leaving) effect.remove();
         busy = false;
       }
       return;
@@ -683,15 +708,14 @@ document.addEventListener("submit", async (e) => {
     if (busy) return;
     busy = true;
     $("#notice").textContent = "";
-    e.submitter?.classList.add("chosen-action");
+    const effect = showPassage(false);
     try {
-      await api(e.submitter?.value || "login", b);
-      location.href = "game.html";
+      await api(e.submitter?.value || "login", {...b, playing:true, withLayout:true});
+      location.replace("game.html");
     } catch (err) {
+      effect.remove();
       $("#notice").textContent = err.message;
-    } finally {
       busy = false;
-      e.submitter?.classList.remove("chosen-action");
     }
     return;
   }
@@ -887,6 +911,15 @@ window.addEventListener("DOMContentLoaded", () => {
   if (page !== "index") {
     let cached = readGameCache();
     if (!cached?.kanaTotal) cached = null;
+    if (takeArrival(cached)) {
+      restoreChallenge(cached).then(v => {
+        S = v;
+        loadRoute();
+        render();
+        window.loadInitialLayout?.(cached.liveLayout);
+      });
+      return;
+    }
     if (cached) {
       S = cached;
       loadRoute();

@@ -1,3 +1,22 @@
+// 初次對話先用本段四個詞。複習時可指定已完成的課，不變更遠端進度。
+function topicQuestions(index) {
+  const topic = n5Topics[index - 46];
+  if (!topic) return [];
+  const questions = [];
+  topic.pairs.forEach((pair, k) => {
+    for (let side = 0; side < 2; side++) {
+      const answer = pair[1-side];
+      const others = topic.pairs.filter((p,i) => i !== k).map(p => p[1-side]);
+      questions.push({
+        text: topic.theme + " · 「" + pair[side] + "」的" + (side ? "日文" : "中文意思") + "是？",
+        answer, options: [answer, ...shuffle(others).slice(0,3)],
+        explanation: pair[0] + " 表示「" + pair[1] + "」。" + topic.tip,
+        topicKey: [index-46,k,side]
+      });
+    }
+  });
+  return questions;
+}
 // 依已學範圍建立題目池，耗盡才重排。答案一律留在伺服器。
 function availableQuestions(user) {
   user = battleStudent(user);
@@ -43,6 +62,17 @@ function availableQuestions(user) {
         options: q.options,
         explanation: q.explanation,
       });
+  if (user.kanaPassed && user.learned > 46 && (!user.battle || user.battle.kind === "小怪")) {
+    const index = user.battle?.topicIndex ?? user.learned - 1;
+    pool.push(...topicQuestions(index));
+    // 只帶入與這一課相關的公開 N5 例句，保留自訂首領題的權限隔離。
+    const links = [[],[8],[9,27],[30,33],[0,21],[25,27],[3,4],[1,41],[36],[30,34],[14],[16,37],[36],[7,41],[20,26],[15,25],[2,8],
+      [4,3],[7,41],[31],[28,40],[15,40],[30,33],[10,31],[11],[36,42],[32,33],[19],[19]];
+    for (const n of links[index-46] || []) {
+      const [text,answer,b,c,d,explanation] = bossBank.N5[n];
+      pool.push({text,answer,options:[answer,b,c,d],explanation,exampleIndex:n});
+    }
+  }
   return pool;
 }
 function prepareDeck(user, pool) {
@@ -116,7 +146,8 @@ function previewDeck(user) {
       item.explanation = q.explanation || "";
     }
     // 僅限隨遊戲公開的內建例句。後台自訂題的正解不下傳。
-    if (battle.level && bossBank[battle.level].some(row =>
+    if (q.topicKey) item.topicKey = q.topicKey;
+    if ((battle.level || q.exampleIndex != null) && bossBank[battle.level || "N5"].some(row =>
       row[0] === q.text && row[1] === q.answer && row[5] === q.explanation &&
       q.options.every(option => row.slice(1, 5).includes(option)))) {
       item.example = q.text.replace("（　）", q.answer);
@@ -150,10 +181,36 @@ function lessonChoices(key) {
 }
 
 // 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
-function preparePractice(user, prioritizeLesson) {
+function preparePractice(user, prioritizeLesson, variant) {
   const student = battleStudent(user);
   const pool = availableQuestions(student);
   if (!pool.length) return null;
+  if (student.kanaPassed && student.learned > 46 && n5Topics[student.learned-47]) {
+    const index = student.learned-1;
+    const history = student.recentPractice || [];
+    const rank = q => history.lastIndexOf(q.text);
+    const byAge = list => shuffle(list).sort((a,b) => rank(a)-rank(b));
+    const themed = byAge(pool.filter(q => q.topicKey));
+    const scene = variant || 0;
+    const selected = [], words = new Set();
+    const add = q => {
+      if (!q || selected.some(other => other.text === q.text)) return;
+      if (q.topicKey) {
+        const word = q.topicKey[1];
+        if (words.has(word)) return;
+        words.add(word);
+      }
+      selected.push(q);
+    };
+    if (prioritizeLesson !== false)
+      for (const q of themed) if (Math.floor(q.topicKey[1]/4) === scene) add(q);
+    for (const q of themed) if (selected.length < (prioritizeLesson === false ? 2 : 4)) add(q);
+    for (const q of byAge(pool.filter(q => !q.topicKey))) if (selected.length < 4 && rank(q)<0) add(q);
+    for (const q of byAge(pool)) if (selected.length < 9) add(q);
+    const queue = selected.map(q => ({...q,id:crypto.randomUUID(),type:"choice",options:shuffle(q.options)}));
+    const q = queue.shift();
+    return {kind:"小怪",topicIndex:index,deckVersion:2,q,queue,seen:[q.text],streak:0};
+  }
   const recent = prioritizeLesson !== false && (student.kanaPassed || student.learned > 46)
     ? lessons[Math.max(46, student.learned - 1)] : null;
   const focus = q => recent && recent.pairs.some(pair => q.text.startsWith("「" + pair[0] + "」"));

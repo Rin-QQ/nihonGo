@@ -286,7 +286,8 @@ function tick(t) {
           !e.dead &&
           !e.fled &&
           (e.type === "monster" || e.type === "npc") &&
-          ((old < e.x && position >= e.x) || (old > e.x && position <= e.x)),
+          ((old < e.x && position >= e.x) || (old > e.x && position <= e.x)) &&
+          monsterReady(e, Date.now()),
       );
       if (hit) {
         // 舊路線可能還留著沒有課程的催考村民。
@@ -302,7 +303,7 @@ function tick(t) {
         }
         current = hit;
         // 折返同一位村民也要從第一句開始。
-        if (hit.type === "npc") turnKey = "";
+        if (hit.type === "npc") enterVillage(hit);
         if (hit.type === "npc" && !hit.lessons?.length && hit.count) {
           let start = Math.max(0, S.learned - hit.count);
           hit.lessons = Array.from({ length: hit.count }, (_, i) => start + i);

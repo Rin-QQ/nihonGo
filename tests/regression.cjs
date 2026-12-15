@@ -106,7 +106,37 @@ function regression() {
   }
   check.equal(nextLesson(learner),null);
   check.deepEqual(planLessons({learned:37}),[37]);
-  check.ok(nextPractice({learned:47,kanaPassed:true}).pack.q.text.match(/ねこ|いぬ|みず|木（き）/));
+  check.equal(nextPractice({learned:47,kanaPassed:true}).pack.q.topicKey[0],1);
+  const allPrompts=new Set();
+  check.equal(n5Topics.length,lessons.length-46);
+  for(let index=46; index<lessons.length; index++){
+    const student={learned:index+1,kanaPassed:true,recentPractice:[]};
+    check.ok(!availableQuestions({...student,battle:{kind:"中型首領"}}).some(q=>q.topicKey));
+    const pool=topicQuestions(index);
+    check.equal(pool.length,24);
+    for(const q of pool){
+      allPrompts.add(q.text);
+      check.equal(new Set(q.options).size,4);
+      check.ok(q.options.includes(q.answer));
+    }
+    for(let variant=0;variant<3;variant++){
+      const pack=preparePractice(student,true,variant);
+      const batch=[pack.q,...pack.queue];
+      check.equal(new Set(batch.map(q=>q.text)).size,9);
+      const words=batch.slice(0,4).map(q=>q.topicKey[1]);
+      check.equal(new Set(words).size,4);
+      check.ok(words.every(k=>Math.floor(k/4)===variant));
+    }
+    const seen=new Set();
+    for(let times=0;times<6;times++){
+      const pack=preparePractice(student,times===0);
+      for(const q of [pack.q,...pack.queue.slice(0,3)]){
+        check.ok(!seen.has(q.text),q.text);
+        seen.add(q.text); student.recentPractice.push(q.text);
+      }
+    }
+  }
+  check.equal(allPrompts.size,696);
   console.log("PASS 107 kana, row boundaries, N5 next lesson focus");
   check.throws(() => play("adopt", { pet: "貓", answer: "ねこ", admin: true }));
   check.throws(() => play("bossStart", { level: "N5", admin: true }));
@@ -463,7 +493,7 @@ const view = vm.createContext({
   assert,
 });
 vm.runInContext(
-  ["lessons", "preview", "learn"]
+  ["n5", "lessons", "preview", "learn"]
     .map((n) => require("node:fs").readFileSync("website/" + n + ".js", "utf8"))
     .join("\n") +
     `
@@ -478,6 +508,16 @@ for(const [key, [prior]] of Object.entries(reunions)) {
 route.events=[];
 for(let i=46;i<S.lessons.length;i++){
  S.nextLesson=i
+ for(const variant of [1,2]){
+   current={id:"alt-"+i+"-"+variant,skin:S.lessons[i].villager,variant};
+   for(let j=0;j<3;j++){
+     const line=lessonTurn();
+     assert.ok(line.jp&&line.zh&&line.bubble&&line.tip);
+     assert.equal(line.last,j===2);
+     turn++;
+   }
+ }
+ current={id:i,skin:S.lessons[i].villager};
  const a=lessonTurn()
  assert.ok(!a.last&&a.tip&&a.bubble&&a.zh)
  turn++
@@ -492,7 +532,7 @@ for(let i=46;i<S.lessons.length;i++){
 `,
   view,
 );
-console.log("PASS early exam 44/45 and all N5 dialogue turns");
+console.log("PASS early exam 44/45, 87 N5 scenes, 696 topic prompts, six battles per lesson");
 
 // 合成資料驗證密碼救援，避免讀寫開發者存檔。
 const resetManager = require("../recover-manager.cjs");

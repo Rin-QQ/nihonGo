@@ -33,6 +33,7 @@ class Sheet {
       setWrap() {},
       setFontWeight() {},
       clearContent() {
+        io.writes++;
         for (let i = 0; i < count; i++)
           rows[start - 1 + i] = Array(width).fill("");
       },
@@ -203,6 +204,12 @@ assert.equal(picture()[8], image);
 assert.equal(post("state",{knownImages:[picture()[9]]}).items.find(i => i[0] === "samplepic")[8], null);
 assert.equal(picture()[8], image);
 console.log("PASS missing food recovery, uploaded image persistence and cache");
+io.reads=io.writes=io.flushes=0;
+const started=performance.now();
+assert.ok(!post("logout").error);
+console.log("logout simulated ms",(performance.now()-started).toFixed(2),io);
+assert.equal(io.reads,1);
+assert.ok(post("state").error);
 sheets.V33_PlayerAuth.rows.pop();
 assert.throws(() => run("migrateV34()"));
 console.log(

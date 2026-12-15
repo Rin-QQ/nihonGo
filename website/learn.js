@@ -50,7 +50,14 @@ function lessonTurn() {
   }
   const lesson = S.lessons[index];
   if (!lesson || (replay < 0 && current?.count >= 5)) return null;
-  const scene = lesson.scene || situations[lesson.pairs[0][0]];
+  const topic = typeof n5Topics !== "undefined" && n5Topics[index-46];
+  const alternate = topic && topic.scenes[(current?.variant || 0)-1];
+  const scene = alternate ? alternate.map(line=>{
+    const [jp,zh] = line.split("｜");
+    const key = topic.pairs.find(pair=>jp.includes(pair[0]));
+    return [line,key?.[0] || jp.split(/[。？！]/)[0],
+      (key ? key[0]+" 表示「"+key[1]+"」。" : zh+" ") + topic.tip];
+  }) : lesson.scene || situations[lesson.pairs[0][0]];
   const lines = scene
     ? scene.map((row) => row[0])
     : conversations[lesson.title];
@@ -65,7 +72,7 @@ function lessonTurn() {
       fallback.slice(1).join("。") || lesson.tip || "",
     ];
   if (lines && turn === 0 && lesson.villager) {
-    const intro = villageIntro(index, current, jp, zh);
+    const intro = villageIntro(index, alternate ? null : current, jp, zh);
     jp = intro.jp;
     zh = intro.zh;
     if (intro.bubble) bubble = intro.bubble;

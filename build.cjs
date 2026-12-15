@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const code =
+  fs.readFileSync("website/n5.js", "utf8") + "\n" +
   fs.readFileSync("website/bounds.js", "utf8") +
   "\n" +
   [

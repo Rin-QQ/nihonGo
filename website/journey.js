@@ -147,6 +147,16 @@ function reviewStops(start) {
   }
   return stops;
 }
+function enterVillage(npc) {
+  turnKey = "";
+  const i = npc.lessons?.[0] ?? S.nextLesson;
+  if (i == null || !n5Topics[i-46]) return;
+  route.visits ??= {};
+  const visit = route.visits[i] ?? (learnedCourse(i) ? 1 : 0);
+  npc.variant = visit % 3;
+  route.visits[i] = visit + 1;
+  route.topic = {index:i,variant:npc.variant};
+}
 function routeLabel() {
   const meters = Math.floor(position / 10);
   const location = travelEvents().findLast(e => e.x <= position && e.lessons?.length);
@@ -190,6 +200,7 @@ function warpTo(value) {
   const index = Number(value);
   if (Number.isInteger(index) && !learnedCourse(index)) return;
   delete route.reviewStops;
+  delete route.topic;
   if (Number.isInteger(index)) route.reviewStops = reviewStops(index);
   const point = route.reviewStops?.[0];
   position = value === "home" ? 0 : value === "latest" ? route.farthest || 0 : point?.x ?? position;
@@ -200,7 +211,7 @@ function warpTo(value) {
   if (Number.isInteger(index)) {
     current = point;
     replay = 0;
-    turnKey = "";
+    enterVillage(current);
     encounter = "npc";
   }
   overlay = "";

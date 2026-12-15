@@ -54,10 +54,15 @@ async function test() {
         .split(/\s/)[0],
     );
     const submit = performance.now();
-    await click("[value=login]");
+    if(name==="manager") {
+      await page.evaluate(()=>localStorage.delay="500");
+      await click("[value=login]");
+      await page.waitForSelector(".passage");
+      await page.evaluate(()=>localStorage.removeItem("delay"));
+    } else await click("[value=login]");
     await page.waitForSelector("#room");
     await page.waitForFunction(() => window.gameVerified);
-    assert.deepEqual(requests.slice(firstCall), ["login", "state"]);
+    assert.deepEqual(requests.slice(firstCall), ["login"]);
     console.log(name, "load/submit to verified ms", Math.round(performance.now()-loginStart), Math.round(performance.now()-submit), requests.slice(firstCall));
   }
   if (process.env.BUILD_ATLAS) {
@@ -226,10 +231,10 @@ async function test() {
     }));
     render();
   });
-  assert.equal(await page.locator(".bag-card").count(), 30);
-  await page.locator(".bag-list").evaluate((el) => (el.scrollTop = 200));
+  assert.equal(await page.locator(".bag-card").count(), 1);
+  assert.match(await page.locator(".bag-count").innerText(),/×30/);
   await click("[data-bag-tab=decor]");
-  assert.equal(await page.locator(".bag-card").count(), 30);
+  assert.equal(await page.locator(".bag-card").count(), 2);
   assert.equal(await page.locator(".overlay-bag .pager").count(), 0);
   assert.equal(await page.locator(".bag-list h2").count(), 2);
   await page
@@ -239,7 +244,7 @@ async function test() {
   await click("[data-bag-tab=items]");
   assert.equal(
     await page.locator(".bag-list").evaluate((el) => el.scrollTop),
-    200,
+    0,
   );
   await page.evaluate(() => {
     S.bag = window.initialBag;
@@ -570,6 +575,13 @@ async function test() {
   await page.waitForSelector("#room");
   await page.reload();
   await page.waitForSelector(".furniture");
+  await page.waitForFunction(()=>window.gameVerified);
+  await page.evaluate(()=>localStorage.delay="450");
+  await click(".scene-controls [data-action=logout]");
+  await page.waitForSelector(".passage.farewell");
+  await page.waitForSelector("#auth");
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem("kotonoha.sid")),null);
   await login("manager");
   await click(".companion");
   await page.selectOption("#adopt [name=answer]", "ねこ");
@@ -737,6 +749,16 @@ async function test() {
     render();
   });
   await click("[data-overlay=boss]");
+  await page.waitForSelector(".summit-card");
+  await page.locator(".summit-card img").evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+  const heights=await page.locator(".summit-card").evaluateAll(cards=>cards.map(c=>c.getBoundingClientRect().bottom));
+  assert.equal(heights.length,5);
+  assert.ok(heights.every((y,i)=>i===0 || y<heights[i-1]));
+  assert.ok(await page.evaluate(()=>document.querySelector(".overlay-boss [data-close-overlay]").getBoundingClientRect().top > document.querySelector(".summit-card:last-child").getBoundingClientRect().bottom));
+  await page.screenshot({path:".local-summit.png"});
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.locator(".overlay-boss").evaluate(el=>el.scrollHeight>el.clientHeight && getComputedStyle(el).overflowY==="auto"));
+  await page.setViewportSize({width:1280,height:720});
   await page.evaluate(()=>localStorage.delay="900");
   await page.locator("[data-action=bossStart]").last().click();
   await page.waitForSelector(".boss-alert");
@@ -815,9 +837,9 @@ async function test() {
   await page.waitForSelector("[data-action=start]");
   await page.keyboard.up("ArrowRight");
   await page.getByRole("button",{name:"挑戰小怪（＋100）"}).waitFor();
-  // 同一個位置逃跑及獲勝後，往左重訪村民再回來都要遇怪。
+  // 逃跑可折返，勝利需等冷卻。重訪時也檢查同一位村民的日夜問候。
   const spawnX = await page.evaluate(() => position);
-  async function revisitMonster() {
+  async function revisitMonster(cooled=false) {
     await page.waitForFunction(() => !current && !S.battle);
     await click(".return-home");
     await click(".door");
@@ -825,6 +847,7 @@ async function test() {
     await page.keyboard.down("ArrowLeft");
     await page.waitForSelector("[data-ask]");
     await page.keyboard.up("ArrowLeft");
+    assert.ok((await page.locator(".lesson-content").innerText()).includes(cooled?"こんばんは":"こんにちは"));
     await page.waitForFunction(() => {
       const team = document.querySelector(".travel-pets").getBoundingClientRect();
       const hero = document.querySelector(".walker").getBoundingClientRect();
@@ -833,6 +856,19 @@ async function test() {
     await click("[data-next-line]");
     await click("[data-next-line]");
     await click("[data-replay]");
+    if (cooled) {
+      await page.keyboard.down("ArrowRight");
+      await page.waitForFunction(x=>position>x+5,spawnX);
+      await page.keyboard.up("ArrowRight");
+      assert.ok(await page.evaluate(x=>{
+        const until=route.cooldowns[x];
+        const mob=travelEvents().find(e=>e.x===x);
+        const valid=until>Date.now()+160000 && !monsterReady(mob,until-1) && monsterReady(mob,until);
+        position=x-8;
+        return valid;
+      },spawnX));
+      console.log("PASS cooldown crossing and simulated expiry");
+    }
     await page.keyboard.down("ArrowRight");
     await page.waitForSelector("[data-action=start]");
     await page.keyboard.up("ArrowRight");
@@ -850,15 +886,18 @@ async function test() {
   const beforeAnswers = requests.filter(a => a === "answer").length;
   const initialCoins = await page.evaluate(() => S.coins);
   await page.evaluate(() => localStorage.setItem("delay", "800"));
-  const greetings = { "こんにちは": "你好", "ありがとう": "謝謝", "おはよう": "早安", "すみません": "不好意思" };
   for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
     const prompt = await page.evaluate(() => S.battle.q.text);
-    const key = Object.keys(greetings).find(word => prompt.includes(word));
-    assert.ok(key, prompt);
+    const key = await page.evaluate(()=>{
+      const [i,k,side]=S.battle.preview[0].topicKey;
+      return n5Topics[i].pairs[k][1-side];
+    });
+    assert.match(prompt,/問候/);
     const beginAnswer = performance.now();
-    await page.getByRole("button", { name: greetings[key], exact: true }).click();
+    await page.getByRole("button", { name: key, exact: true }).click();
     if (i === 3) {
       await page.waitForSelector(".finishing-hit");
+      assert.equal(await page.locator(".finishing-hit").textContent(),"擊倒！");
       assert.ok(await page.evaluate(() => document.querySelector(".encounter.knocked-out") && busy));
       assert.equal(await page.evaluate(() => S.coins), initialCoins);
       console.log("Finishing feedback ms before settlement", Math.round(performance.now() - beginAnswer));
@@ -870,10 +909,11 @@ async function test() {
     await page.waitForFunction(() => !document.body.classList.contains("syncing"));
   }
   assert.equal(await page.evaluate(() => encounter), "victory");
+  assert.match(await page.locator("#notice").innerText(),/^勝利！ \+\d+ SSB$/);
   assert.ok(await page.evaluate(() => S.coins) > initialCoins);
   assert.equal(requests.filter(a => a === "answer").length, beforeAnswers + 1);
   await page.evaluate(() => localStorage.removeItem("delay"));
-  await revisitMonster();
+  await revisitMonster(true);
   console.log("同地點逃跑、勝利、回家與折返刷新通過");
   assert.ok((await page.locator(".dialogue").innerText()).includes("打跑小怪或菁英怪可獲得 SSB"));
   await page
@@ -946,6 +986,9 @@ async function test() {
   await click(food);
   await page.waitForFunction(()=>!inventoryPending());
   await click("[data-close-overlay]");
+  await click(".bag-icon");
+  assert.equal(await page.locator(".bag-card .bag-count").first().textContent(),"×11");
+  await click("[data-close-overlay]");
   await click(".companion");
   const progress=await page.evaluate(()=>{
     localStorage.delay="900";
@@ -961,6 +1004,11 @@ async function test() {
   await page.waitForFunction(()=>S.pets[1].feeds===3 && !inventoryPending());
   assert.equal(requests.filter(a=>a==="feedBatch").length,1);
   await page.evaluate(()=>localStorage.removeItem("delay"));
+  assert.equal(await page.evaluate(()=>S.bag.filter(x=>x.id==="food").length),initialFood+8);
+  await click("[data-close-overlay]");
+  await click(".bag-icon");
+  assert.equal(await page.locator(".bag-count").first().textContent(),"×8");
+  await click("[data-close-overlay]");
   console.log("PASS immediate growth",progress);
   await page.keyboard.press("Control+Shift+m");
   await page.waitForSelector("[data-item=upload-test]");

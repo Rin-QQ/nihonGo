@@ -15,6 +15,29 @@ function readGameCache() {
     return null;
   }
 }
+// 僅緊接成功登入的首次導頁可以省略 state，重新整理仍向伺服器核對。
+function takeArrival(cached) {
+  try {
+    const stamp = sessionStorage.getItem("nihongo.arrival");
+    sessionStorage.removeItem("nihongo.arrival");
+    if (!stamp || !cached?.liveLayout || Date.now()-Number(stamp)>15000) return false;
+    gameMaterial = {version:cached.materialVersion, lessons:cached.lessons};
+    for (const i of cached.items)
+      if (i[9] && String(i[8]).startsWith("data:image/webp;base64,")) productImages.set(i[9],i[8]);
+    window.gameVerified = true;
+    return true;
+  } catch { return false; }
+}
+function showPassage(leaving) {
+  const layer = document.createElement("div");
+  layer.className = "passage" + (leaving ? " farewell" : "");
+  layer.setAttribute("role","status");
+  layer.setAttribute("aria-label",leaving ? "登出" : "進入小屋");
+  layer.innerHTML = '<div><img src="assets/pet-dog-young" alt=""><strong>' +
+    (leaving ? "またね！" : "おかえり！") + '</strong><span aria-hidden="true">🐾　🐾　🐾</span></div>';
+  document.body.append(layer);
+  return layer;
+}
 async function cloudApi(action, data = {}) {
   if (["home","world"].includes(document.body.dataset.page)) {
     data = { ...data, playing:true, materialVersion:gameMaterial?.version };
@@ -60,6 +83,7 @@ async function cloudApi(action, data = {}) {
     if (action === "logout") {
       sessionStorage.removeItem("kotonoha.sid");
       sessionStorage.removeItem("nihongo.v34.cache");
+      sessionStorage.removeItem("nihongo.arrival");
       window.gameVerified = false;
     } else if (v.name && Array.isArray(v.items)) {
       for (const i of v.items) {
@@ -77,6 +101,7 @@ async function cloudApi(action, data = {}) {
             state: v,
           }),
         );
+        if (["login","register"].includes(action) && v.liveLayout) sessionStorage.setItem("nihongo.arrival", String(Date.now()));
       } catch {}
     }
     return v;

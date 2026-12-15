@@ -12,7 +12,7 @@ function manage(action, data, user) {
     target.kanaPassed = false;
     target.stageWins = {};
     target.studyEpoch = crypto.randomUUID();
-    for (const key of ["kanaBeforePass","kanaTest","battle","nextPractice","practicePack","lastPractice"])
+    for (const key of ["kanaBeforePass","kanaTest","battle","nextPractice","practicePack","lastPractice","recentPractice"])
       delete target[key];
     for (const [key, name] of sessions) {
       if (name === target.name && target !== user) {

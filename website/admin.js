@@ -128,7 +128,8 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (b.id === "logout") {
-      await api("logout");
+      const effect = showPassage(true);
+      try { await api("logout"); } catch (err) { effect.remove(); throw err; }
       location.href = "index.html";
       return;
     }

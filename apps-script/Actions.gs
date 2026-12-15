@@ -193,10 +193,16 @@ function dispatch(a, b, token) {
           : kind === "中型首領"
             ? rules().elite
             : rules().boss;
-      const pack = kind === "小怪" ? u.practicePack || preparePractice(u) : null;
+      let pack = kind === "小怪" ? u.practicePack || preparePractice(u) : null;
+      if (kind === "小怪" && b.reviewLesson != null) {
+        assert(u.kanaPassed && Number.isInteger(b.reviewLesson) && b.reviewLesson >= 46 &&
+          b.reviewLesson < u.learned && n5Topics[b.reviewLesson-46] &&
+          [0,1,2].includes(b.variant), "尚未學過這一課");
+        pack = preparePractice({...u, learned:b.reviewLesson+1},true,b.variant);
+      }
       u.battle = pack
         ? { ...pack, hp: max, max }
-        : { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+        : { kind, hp: max, max, streak: 0, q: question({...battleStudent(u),battle:{kind}}) };
       if (kind === "小怪") u.lastPractice = u.battle.q.text;
       delete u.practicePack;
     }
@@ -531,6 +537,11 @@ function dispatch(a, b, token) {
       result.feedback = "玩家資料已更新";
     }
   }
+  // 舊版已預排的題組在登入或重新整理時更新，進行中的戰鬥維持原題號。
+  if (["login","state"].includes(a) && b.withLayout && u.kanaPassed && !u.battle) {
+    if (u.learned > 46 && u.practicePack?.deckVersion !== 2) u.practicePack = preparePractice(u);
+    if (u.nextPractice && u.nextPractice.pack?.deckVersion !== 2) u.nextPractice = nextPractice(u);
+  }
   // 與原有請求合併，登入、村民教學或離開戰鬥時備妥下一組，不額外輪詢。
   if (!u.battle && (u.learned || u.admin) && (
     a === "flee" || a === "answer" ||
@@ -545,7 +556,7 @@ function dispatch(a, b, token) {
     u.nextPractice = nextPractice(u);
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
-  if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
+  if (["state","login","register"].includes(a) && b.withLayout === true) result.liveLayout = layoutData.live;
   if (a === "buyFoodBatch") return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, purchased:b.quantity};
   if (b.compact === true && (a === "feedBatch" || a === "buy"))
     return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
@@ -579,6 +590,8 @@ function resolveAnswer(u, b, result) {
   assert(v && v.q && !v.review && b.id === v.q.id, "題目已變更或等待確認");
   let ok = String(b.answer).trim().toLowerCase() === v.q.answer.toLowerCase();
   assert(v.q.options.includes(b.answer), "請選擇有效答案");
+  if (v.kind === "小怪" && v.topicIndex != null)
+    u.recentPractice = [...(u.recentPractice || []),v.q.text].slice(-48);
   result.checked = { id: v.q.id, answer: v.q.answer, explanation: v.q.explanation || "" };
   result.feedback = ok
     ? "答對！"

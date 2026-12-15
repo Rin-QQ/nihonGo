@@ -113,3 +113,8 @@ website/shop.js 的 queuePurchase、settlePurchase 管理購買佇列。availabl
 ## 2026-12-16 戰鬥小框
 
 arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 的舞台區段。還原時保留同檔其他未提交的功能。
+
+
+## 2026-12-16 旅程與主題練習
+
+基準 d05557c。以功能分段還原，登入由 cloud、app、admin、Code 和 Actions 處理，冷卻與訪次由 app、movement、journey 處理，背包在 bag，首領在 battle，對話及題組在 n5、learn、preview、Deck、Actions、Management 與 build.cjs。同步檢查各入口資源版本、runtime.css 與測試。website/n5.js 同時供前端和合併後端使用，交付時必須包含。暫不增加通關後的地圖。

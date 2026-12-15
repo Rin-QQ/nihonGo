@@ -214,6 +214,17 @@ function doPost(e) {
     const { action: a, data: b = {}, token } = JSON.parse(raw);
     if (a !== "login" && a !== "register") assert(token, "請先登入");
     lock.waitLock(30000);
+    // 同一把鎖內只撤銷這個工作階段，不能以舊快照覆寫其他登入。
+    if (a === "logout" && PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
+      const snapshotRows = {};
+      readRows("Sessions", snapshotRows);
+      const i = snapshotRows.Sessions.findIndex(row => row[0] === token);
+      if (i >= 0) {
+        tab("V33_Sessions").getRange(i + 2, 1, 1, schemas.Sessions.length).clearContent();
+        SpreadsheetApp.flush();
+      }
+      return json({});
+    }
     // 讀取公開場景設定只需驗證工作階段，不載入玩家交易資料。
     if (
       a === "layoutLive" &&
