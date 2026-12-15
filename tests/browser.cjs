@@ -423,6 +423,35 @@ async function test() {
   await page.waitForFunction(()=>document.querySelector(".overlay-journey").scrollTop>0);
   console.log("PASS shelves 104 kana grouped, scroll");
   await page.evaluate(()=>render());
+  await page.evaluate(()=>{
+    window.savedTrip={S, route, position, camera};
+    S={...S,learned:46,kanaBeforePass:46,kanaExtra:61,nextLesson:null};
+    route={events:[],next:140,farthest:0};
+    warpTo("0");
+  });
+  for (let i=0;i<5;i++) await click("[data-replay]");
+  const approach = async (x,type)=>{
+    await page.evaluate(x=>{position=x-0.1;keys.add("ArrowRight")},x);
+    await page.waitForFunction(type=>encounter===type,type);
+  };
+  await approach(310,"monster");
+  await click("[data-action=flee]");
+  await approach(480,"npc");
+  assert.deepEqual(await page.evaluate(()=>current.lessons),[5,6,7,8,9]);
+  await page.evaluate(()=>{
+    current=null; replay=-1; encounter="walk";
+    route={events:[],next:140,farthest:0};
+  });
+  for (let i=0;i<3;i++) {
+    await approach(await page.evaluate(()=>route.next),"monster");
+    await click("[data-action=flee]");
+  }
+  await page.evaluate(()=>{
+    ({S,route,position,camera}=window.savedTrip);
+    delete window.savedTrip;
+    current=null; encounter="walk"; overlay="journey"; saveRoute(); render();
+  });
+  console.log("PASS trail review A to Ka, three monsters after study");
   await click('[data-warp="home"]');
   await click("[data-overlay=kana]");
   assert.equal(await page.locator(".kana-review button").count(), 107);
@@ -487,6 +516,22 @@ async function test() {
   assert.equal(requests.filter(a => a === "learn").length, beforeLearn + 1);
   assert.match(await page.locator(".coin-counter").innerText(), /SSB/);
   await page.waitForFunction(() => !openingMonster);
+  const checkArena = async () => {
+    assert.ok(await page.evaluate(()=>{
+      const rect = q=>document.querySelector(q).getBoundingClientRect();
+      const stage=rect(".battle-stage"), hero=rect(".battle-stage .walker"),
+        enemy=rect(".battle-stage .encounter"), panel=rect(".dialogue");
+      return stage.bottom < panel.top && stage.top > rect(".coin-counter").bottom &&
+        Math.abs(enemy.bottom-hero.bottom)<1 && enemy.bottom > stage.top+stage.height*.8 &&
+        Math.abs(panel.height-innerHeight*.55)<2 && document.querySelectorAll(".travel .encounter").length===1;
+    }));
+  };
+  await checkArena();
+  await page.locator(".battle-stage .encounter img").evaluate(img=>img.decode());
+  await page.setViewportSize({width:844,height:390});
+  await checkArena();
+  await page.setViewportSize({width:1280,height:720});
+  console.log("PASS framed fight with shared ground");
   await page.waitForSelector("[data-action=answer]");
   await page.screenshot({ path: ".local-battle.png" });
   assert.equal(await page.locator("[data-action=answer]").count(), 4);
@@ -705,6 +750,7 @@ async function test() {
         page.locator(selector).boundingBox(),
       ),
     );
+  await checkArena();
   const beforeReview = await battleBounds();
   const bossCalls=requests.length;
   // 隔離題庫的固定干擾項，讓未完成首領戰停在錯題解析。
@@ -876,14 +922,23 @@ async function test() {
     localStorage.delay="600";
     return [S.coins,S.bag.length];
   });
-  await page.locator(food).dblclick();
-  assert.equal(await page.locator(food).textContent(),"已送出 ×2");
+  const batches = requests.filter(a=>a==="buyFoodBatch").length;
+  const initialFood = await page.evaluate(()=>S.bag.filter(x=>x.id==="food").length);
+  await page.locator(food).evaluate(btn=>{for(let i=0;i<10;i++) btn.click()});
+  assert.equal(await page.locator(food).textContent(),"已送出 ×10");
   await page.waitForFunction(()=>shopOrders.length===0);
-  assert.deepEqual(await page.evaluate(()=>[S.coins,S.bag.length]),[beforeBuy[0]-40,beforeBuy[1]+2]);
+  assert.deepEqual(await page.evaluate(()=>[S.coins,S.bag.length]),[beforeBuy[0]-200,beforeBuy[1]+10]);
+  assert.equal(requests.filter(a=>a==="buyFoodBatch").length,batches+1);
+  const persisted = await page.evaluate(async()=>{
+    const saved = await cloudApi("state");
+    return [saved.coins,new Set(saved.bag.filter(x=>x.id==="food").map(x=>x.uid)).size];
+  });
+  assert.deepEqual(persisted,[beforeBuy[0]-200,initialFood+10]);
+  console.log("PASS ten food one order",persisted);
   await page.evaluate(()=>{localStorage.fail="1";localStorage.delay="100"});
   await click(food);
   await page.waitForFunction(()=>shopOrders.length===0 && document.querySelector("#notice").textContent.includes("模擬網路失敗"));
-  assert.deepEqual(await page.evaluate(()=>[availableCoins(),S.bag.length]),[beforeBuy[0]-40,beforeBuy[1]+2]);
+  assert.deepEqual(await page.evaluate(()=>[availableCoins(),S.bag.length]),[beforeBuy[0]-200,beforeBuy[1]+10]);
   await page.evaluate(()=>{localStorage.removeItem("fail");localStorage.removeItem("delay")});
   console.log("PASS queued purchases and failed purchase rollback");
   await page.locator(".shop-scroll section").filter({hasText:"圖片測試"}).locator("img").evaluate(img=>img.decode());

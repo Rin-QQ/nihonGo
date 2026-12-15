@@ -101,7 +101,7 @@
         '<a href="game.html">回小屋</a><button data-action="logout" data-args="{}">登出</button>';
       return;
     }
-    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-overlay="hero" title="選擇角色"><img src="assets/hero-${String(S.look.hero) === "0" ? 0 : 1}-front" alt="選擇角色"></button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${availableCoins().toLocaleString()} SSB</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
+    c.innerHTML = `${["home", "world"].includes(page) ? `<button class="hero-select" data-hero="${String(S.look.hero) === "0" ? 0 : 1}" data-overlay="hero" title="選擇角色"><img fetchpriority="low" src="assets/hero-${String(S.look.hero) === "0" ? 0 : 1}-front" alt="選擇角色"></button>` : ""}<span class="coin-counter">${sceneIcon("coin", "小閃幣")}<b>${availableCoins().toLocaleString()} SSB</b></span><button data-action="logout" data-args="{}" title="登出">${sceneIcon("exit", "登出")}</button>`;
   }
   window.layoutRefresh = () => {
     controls();
@@ -475,14 +475,14 @@
   }
   if (page === "index") return;
   const frames = new Map();
-  for (let i = 0; i < 2; i++)
-    for (let r = 0; r < 4; r++)
-      for (let f = 0; f < (i ? 6 : 4); f++) {
-        let key = `${i}-${r}-${f}`,
-          im = new Image();
-        im.src = "assets/frame-" + key;
-        frames.set(key, im);
-      }
+  function heroFrame(key) {
+    if (!frames.has(key)) {
+      const image = new Image();
+      image.src = "assets/frame-" + key;
+      frames.set(key, image);
+    }
+    return frames.get(key);
+  }
   function animate(t) {
     let w = document.querySelector(".walker,.room-person");
     if (w && S && (!active || preview)) {
@@ -498,7 +498,7 @@
       const f = direction < 0 ? 0 : 1 + Math.floor(walkPhase * 12),
         key = [i, direction < 0 ? row : direction, f].join("-"),
         pose = f ? stridePose(i, direction, f - 1) : { row, col: 0 },
-        im = frames.get([i, pose.row, pose.col].join("-"));
+        im = heroFrame([i, pose.row, pose.col].join("-"));
       if (im?.complete && im.naturalWidth) {
         let sp = w.querySelector(".sprite");
         if (!sp) {

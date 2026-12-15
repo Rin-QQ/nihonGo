@@ -48,7 +48,16 @@ function request(input) {
   );
   const next = { pepper, store };
   fs.writeFileSync(file + ".tmp", JSON.stringify(next));
-  fs.renameSync(file + ".tmp", file);
+  // Windows 同步資料夾可能暫時鎖住快照。只重試更名，不重做交易。
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(file + ".tmp", file);
+      break;
+    } catch (err) {
+      if (attempt >= 4 || !["EPERM", "EBUSY", "EACCES"].includes(err.code)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25 * (attempt + 1));
+    }
+  }
   saved = next;
   return value;
 }
@@ -65,6 +74,7 @@ if (!saved) {
   saved.store.Players.manager.admin = true;
   if (process.env.TEST_RUN) {
     Object.assign(saved.store.Players.manager, {
+      coins: 5000, // 隔離帳號須能負擔十份飼料與後續交易測試。
       learned: 46,
       pets: [{ name: "貓", active: true, feeds: 3, wear: "petwear-0" }],
       kanaPassed: true,
@@ -136,6 +146,7 @@ http
               : "image/png"),
       );
     } catch (e) {
+      if (e.code && req.url === "/api") return send(500, JSON.stringify({error:"本機存檔失敗 " + e.code}), "application/json");
       if (e.code) return send(404, "Missing");
       send(200, JSON.stringify({ error: e.message }), "application/json");
     }

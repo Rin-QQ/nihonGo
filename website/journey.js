@@ -71,7 +71,7 @@ function leaveBattle() {
   const opening = openingMonster;
   if (event) {
     event.fled = true;
-    const recorded = route.events.find(e => e.id === event.id);
+    const recorded = travelEvents().find(e => e.id === event.id);
     if (recorded) recorded.fled = true;
   }
   current = null;
@@ -101,7 +101,7 @@ function leaveBattle() {
         current = event;
         if (event) {
           delete event.fled;
-          const recorded = route.events.find(e => e.id === event.id);
+          const recorded = travelEvents().find(e => e.id === event.id);
           if (recorded) delete recorded.fled;
         }
         encounter = "monster";
@@ -112,9 +112,44 @@ function leaveBattle() {
   })();
 }
 
+// 複習只覆蓋這段路的相遇順序，不覆寫正式課程、原始足跡或玩家獎勵。
+let reviewPath;
+function travelEvents() {
+  const stops = route.reviewStops;
+  if (!stops?.length) return route.events;
+  if (reviewPath?.stops !== stops || reviewPath.last !== route.events.at(-1)) {
+    reviewPath = { stops, last: route.events.at(-1), events: [
+      ...route.events.filter(e => e.x < stops[0].x), ...stops,
+      ...route.events.filter(e => e.x > stops.at(-1).x)
+    ] };
+  }
+  return reviewPath.events;
+}
+function reviewStops(start) {
+  const rows = courseRows(S.lessons).map(row => row.indices.filter(learnedCourse))
+    .filter(indices => indices.length);
+  const first = rows.findIndex(indices => indices.includes(start));
+  if (first < 0) return [];
+  const stops = [];
+  for (const indices of rows.slice(first)) {
+    const i = indices[0];
+    const point = route.events.find(e => e.type === "npc" && e.lessons?.includes(i));
+    const previous = stops.at(-1);
+    const x = previous ? (point && point.x >= previous.x + 100 ? point.x : previous.x + 340)
+      : point?.x ?? (140 + first * 340);
+    if (previous) {
+      const monster = route.events.find(e => e.type === "monster" && e.x > previous.x && e.x < x);
+      stops.push({id:"practice-"+i, type:"monster", skin:monster?.skin ?? 69 + i % 5,
+        x:monster?.x ?? Math.floor((previous.x + x) / 2)});
+    }
+    stops.push({id:"review-"+i, type:"npc", story:1, x, lessons:indices,
+      skin:S.lessons[i].villager ?? point?.skin ?? 7 + i % 5});
+  }
+  return stops;
+}
 function routeLabel() {
   const meters = Math.floor(position / 10);
-  const location = route.events.findLast(e => e.x <= position && e.lessons?.length);
+  const location = travelEvents().findLast(e => e.x <= position && e.lessons?.length);
   const lesson = location && S.lessons[location.lessons[0]];
   return "⌖ " + meters + " m · " + (lesson?.level || (S.kanaPassed ? "N5" : "新手村")) +
     " · " + (lesson ? courseRows(S.lessons).find(row => row.indices.includes(location.lessons[0])).label : "起點") + " ｜ 定位";
@@ -150,22 +185,20 @@ function routePanel() {
     '<button data-warp="latest">回到最遠足跡</button>'+
     [...stops].map(([level,buttons])=>'<h2>'+E(level)+' · '+buttons.length+' 課</h2><div class="waypoints">'+buttons.join("")+'</div>').join("");
 }
-function coursesForReview(index) {
-  return courseRows(S.lessons).find(row => row.indices.includes(index))?.indices.filter(learnedCourse) || [];
-}
 function warpTo(value) {
   if (overlay !== "journey" || S.battle || busy || pendingLessons.length || encounter === "npc") return;
   const index = Number(value);
   if (Number.isInteger(index) && !learnedCourse(index)) return;
-  const indices = coursesForReview(index);
-  const point = route.events.find(e => e.lessons?.some(i => indices.includes(i)));
+  delete route.reviewStops;
+  if (Number.isInteger(index)) route.reviewStops = reviewStops(index);
+  const point = route.reviewStops?.[0];
   position = value === "home" ? 0 : value === "latest" ? route.farthest || 0 : point?.x ?? position;
   camera = position - heroScreen * innerWidth / 100;
   current = null;
   replay = -1;
   encounter = "walk";
   if (Number.isInteger(index)) {
-    current = { id: "review-"+index, x:position, type:"npc", skin:point?.skin ?? S.lessons[index].villager ?? 7, lessons:indices };
+    current = point;
     replay = 0;
     turnKey = "";
     encounter = "npc";

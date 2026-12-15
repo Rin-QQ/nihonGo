@@ -43,26 +43,51 @@ function queueFeed(index,uid) {
       label.classList.add("growing");
   }
 }
+// 同一輪連點合成一筆飼料訂單，遇到其他操作就封單，保留交易順序。
+let foodBatch;
 function enqueueInventory(job) {
+  if (job.order?.id === "food") {
+    if (foodBatch && foodBatch.quantity < 50) {
+      foodBatch.quantity++;
+      foodBatch.last = performance.now();
+      return;
+    }
+    job.action = "buyFoodBatch";
+    job.quantity = 1;
+    job.last = performance.now();
+    foodBatch = job;
+    lastFeedBatch = null;
+  } else foodBatch = null;
   if (job.action === "buy") lastFeedBatch = null;
   inventoryTail = inventoryTail.then(() => settleInventory(job));
 }
 async function settleInventory(job) {
   const {action, order, feeds} = job;
+  if (action === "buyFoodBatch") {
+    const until = performance.now() + 1500;
+    while (foodBatch === job && job.quantity < 50) {
+      const wait = Math.min(until, job.last + 300) - performance.now();
+      if (wait <= 0) break;
+      await new Promise(resolve => setTimeout(resolve, wait));
+    }
+    if (foodBatch === job) foodBatch = null;
+  }
   if (feeds) {
     await new Promise(resolve => setTimeout(resolve,250));
     if (lastFeedBatch === job) lastFeedBatch = null;
   }
   const body = feeds ? {feeds} : {id:order.id,requestId:order.requestId};
+  if (job.quantity) body.quantity = job.quantity;
   let result, failure = "";
   try {
     result = await cloudApi(action,{...body,compact:true});
+    if (job.quantity && result.purchased !== job.quantity) throw Error("後端未確認飼料數量");
   } catch (error) {
     failure = (order?.name || "餵食") + "：" + error.message + "，請確認背包後再操作";
     try { result = await cloudApi("state"); } catch {}
   }
   if (feeds) for (const step of feeds) reservedFood.delete(step.uid);
-  else shopOrders.shift();
+  else shopOrders.splice(0,job.quantity || 1);
   let grew = false;
   if (result) {
     grew = !!feeds && result.pets.some((p,i) => S.pets[i]?.feeds < S.rules.growth && p.feeds >= (result.growth || S.rules.growth));
@@ -73,7 +98,7 @@ async function settleInventory(job) {
   }
   if (overlay === "bag" || page === "bag" || (editing && !overlay) ||
       (feeds && (overlay === "character" || page === "pets" || grew))) render();
-  refreshPurchases(failure ? null : order?.id);
+  refreshPurchases(failure ? null : order?.id, job.quantity);
   if (failure || grew) $("#notice").textContent = failure || "長大了！";
 }
 window.addEventListener("beforeunload", event => {

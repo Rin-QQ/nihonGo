@@ -103,3 +103,13 @@ website/shop.js 的 queuePurchase、settlePurchase 管理購買佇列。availabl
 ## 2026-12-16 小屋、足跡與 N5 首領
 
 以 6c449ce 為修改前基準。回復小屋與登場效果可分別還原 app.js、runtime.css 和入口相關區段。課程分行涉及 course-rows.js、journey.js、learn.js、app.js、管理頁與 Management.gs。N5 新題在 GameRules.gs 末接原三題。回復後端時用 build.cjs 重建雙檔，並同步相應測試。已新增的管理員覆寫資料需先核對索引。
+
+
+## 2026-12-16 複習路線、戰鬥視野與飼料連購
+
+本次疊加於尚未提交的小屋與足跡修改。還原時分段處理。購買涉及 inventory.js、shop.js、Actions.gs、Code.gs，先部署相容單買的後端再上前端。複習涉及 journey.js、movement.js 與 app.js 的事件查找。畫面涉及 layout.js、runtime.css、app.js 與入口版本。保留先前 shelf1 變更。後端用 build.cjs 重建。小怪是否跟隨複習範圍待決定。
+
+
+## 2026-12-16 戰鬥小框
+
+arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 的舞台區段。還原時保留同檔其他未提交的功能。

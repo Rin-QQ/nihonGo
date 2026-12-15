@@ -442,8 +442,60 @@ body[data-page="world"] .lesson-content .speaker {
   .travel .encounter.knocked-out { opacity: .35; }
 }
 
-.scene-controls .hero-select { overflow: hidden; }
-.scene-controls .hero-select img { object-fit:cover; object-position:50% 0; transform:scale(1.55); transform-origin:50% 0; }
+.scene-controls .hero-select { overflow: hidden; padding: 0; display: grid; place-items: center; }
+.scene-controls .hero-select img {
+  display: block; object-fit: cover; object-position: 50% 0;
+  transform: translate(-1.5%, -4%) scale(1.98); transform-origin: 50% 0;
+}
+.scene-controls .hero-select[data-hero="1"] img { transform: translate(-10%, -7%) scale(2.04); }
+body[data-page="home"] .room-wait { opacity: 0; pointer-events: none; }
+/* 答題期間沿用原有兩個角色與動畫，舞台內共用一條地面。 */
+.travel .battle-stage {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 59%;
+  width: min(54vw, 72dvh);
+  height: min(29%, max(12%, 41% - 68px));
+  container-type: size;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  border: 3px solid #865036;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 12% 4% at 24% 87%, #6b433e77 20%, transparent 100%),
+    radial-gradient(ellipse 13% 4% at 76% 87%, #6b433e77 20%, transparent 100%),
+    linear-gradient(transparent 69%, #aa7861 69%, #f4d295 71%, #c49170),
+    url(landscape.svg) 45% bottom / auto 100% repeat-x;
+  box-shadow: inset 0 0 0 3px #ffe2ac, 0 4px 9px #44283c38;
+}
+.battle-stage .travel-pets { visibility: hidden; }
+.travel .battle-stage :is(.walker,.encounter) {
+  width: 36%;
+  height: 76%;
+  bottom: 12%;
+  left: 6% !important;
+  font-size: 0;
+}
+.travel .battle-stage .walker { height: 69%; }
+.travel .battle-stage[data-facing="right"] .encounter,
+.travel .battle-stage[data-facing="left"] .walker { left: 58% !important; }
+.battle-stage .asset img { object-position: center bottom; }
+/* 以素材實際繪製高度抵消腳底透明邊。位移留在圖片層，外層仍可播放擊退。 */
+.battle-stage .encounter img {
+  translate: 0 calc(var(--foot-gap, 0) * min(76cqh, 36cqw));
+}
+.battle-stage img[src$="/source-69"] { --foot-gap: .1286; }
+.battle-stage img[src$="/source-70"] { --foot-gap: .1883; }
+.battle-stage img[src$="/source-71"] { --foot-gap: .1109; }
+.battle-stage img[src$="/source-72"] { --foot-gap: .0564; }
+.battle-stage img[src$="/source-73"] { --foot-gap: .1217; }
+.battle-stage img[src$="/source-0"] { --foot-gap: .04; }
+.battle-stage img[src$="/source-1"] { --foot-gap: .01; }
+.battle-stage img[src$="/source-2"] { --foot-gap: .0183; }
+.battle-stage img[src$="/source-3"] { --foot-gap: .0034; }
+.battle-stage img[src$="/source-4"] { --foot-gap: .0272; }
 .travel .travel-hint { z-index: 5; font-size:clamp(12px,1.25vw,17px); padding:7px 13px; border-radius:18px; background:#fff3dcee; color:#523b4e; border:1px solid #b28b6d; }
 .waypoints { display:flex; flex-wrap:wrap; gap:8px; }
 .overlay-journey { text-align:left; padding:24px; }

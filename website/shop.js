@@ -12,7 +12,7 @@ function availableCoins() {
   return Math.max(0, S.coins - shopOrders.reduce((sum, o) => sum + o.price, 0));
 }
 
-function refreshPurchases(confirmed) {
+function refreshPurchases(confirmed, quantity) {
   const balance = availableCoins();
   const counter = document.querySelector(".coin-counter b");
   if (counter) counter.textContent = balance.toLocaleString() + " SSB";
@@ -22,9 +22,10 @@ function refreshPurchases(confirmed) {
     const count = shopOrders.filter(o => o.id === id).length;
     const info = item(id);
     button.disabled = !!info[7] || balance < info[2];
-    button.textContent = count ? "已送出 ×" + count : id === confirmed ? "已購入 ✓" : "購買";
+    const receipt = quantity ? "已購入 ×" + quantity + " ✓" : "已購入 ✓";
+    button.textContent = count ? "已送出 ×" + count : id === confirmed ? receipt : "購買";
     if (id === confirmed && !count) setTimeout(() => {
-      if (button.textContent === "已購入 ✓") button.textContent = "購買";
+      if (button.textContent === receipt) button.textContent = "購買";
     }, 900);
   }
 }

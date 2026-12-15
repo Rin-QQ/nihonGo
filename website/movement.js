@@ -259,9 +259,12 @@ function tick(t) {
       let hint = $(".travel-hint");
       route.farthest = Math.max(route.farthest || 0,position);
       if (hint && Math.floor(position / 10) !== Math.floor(old / 10)) hint.textContent = routeLabel();
-      if (dir > 0 && position >= route.next) {
-        let previous = route.events.at(-1);
-        let type =
+      const reviewEnd = route.reviewStops?.at(-1)?.x ?? 0;
+      const finished = !savingLesson && S.nextLesson == null;
+      if (dir > 0 && position >= reviewEnd && route.next <= reviewEnd) route.next = reviewEnd + 160;
+      if (dir > 0 && position >= route.next && position > reviewEnd) {
+        let previous = travelEvents().at(-1);
+        let type = finished ||
           (S.admin || S.learned >= 5 || savingLesson) && previous?.type === "npc" ? "monster" : "npc";
         if (type === "monster") route.reviewed = savingLesson ? S.learned + pendingLessons.length + 1 : S.learned;
         const expected = savingLesson ? S.lessonPlan?.at(-1) + 1 : S.nextLesson;
@@ -278,7 +281,7 @@ function tick(t) {
         });
         route.next += 140 + Math.floor(Math.random() * 70);
       }
-      let hit = route.events.find(
+      let hit = travelEvents().find(
         (e) =>
           !e.dead &&
           !e.fled &&
@@ -286,6 +289,11 @@ function tick(t) {
           ((old < e.x && position >= e.x) || (old > e.x && position <= e.x)),
       );
       if (hit) {
+        // 舊路線可能還留著沒有課程的催考村民。
+        if (finished && hit.type === "npc" && !hit.lessons?.length) {
+          hit.type = "monster";
+          hit.skin = 69 + Math.floor(Math.random() * 5);
+        }
         position = hit.x;
         refreshMonstersAt(hit.x);
         if (hit.type === "npc" && !hit.lessons?.length && S.lessons[S.nextLesson]?.villager && !savingLesson) {

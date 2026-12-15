@@ -122,7 +122,7 @@ function loadAll(action) {
   if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
     // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
     const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
-      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "petWear", "petActive",
+      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "buyFoodBatch", "petWear", "petActive",
       "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
     const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
       ["state", "place"].includes(action) ? ["PlayerAuth"] : []);
@@ -1705,7 +1705,11 @@ function dispatch(a, b, token) {
     if (b.reviewed === true) resumeReview(u, b.id);
   }
   let item = db.items.find((i) => i[0] === b.id);
-  if (a === "buy") {
+  if (a === "buy" || a === "buyFoodBatch") {
+    const quantity = a === "buy" ? 1 : b.quantity;
+    assert(a === "buy" || (b.id === "food" && b.requestId &&
+      Number.isInteger(quantity) && quantity >= 1 && quantity <= 50), "無效飼料訂單");
+    assert(item && !item[7] && u.coins >= item[2] * quantity, "金幣不足或商品不存在");
     if (b.requestId) {
       assert(
         typeof b.requestId === "string" && b.requestId.length <= 64,
@@ -1714,9 +1718,8 @@ function dispatch(a, b, token) {
       assert(!u.purchases?.includes(b.requestId), "訂單已處理，請查看背包");
       u.purchases = [b.requestId, ...(u.purchases || [])].slice(0, 50);
     }
-    assert(item && !item[7] && u.coins >= item[2], "金幣不足或商品不存在");
-    u.coins -= item[2];
-    u.bag.push({ uid: crypto.randomUUID(), id: item[0], price: item[2] });
+    u.coins -= item[2] * quantity;
+    for (let i = 0; i < quantity; i++) u.bag.push({ uid: crypto.randomUUID(), id: item[0], price: item[2] });
   }
   if (a === "useItem") {
     let j = u.bag.findIndex((x) => x.uid === b.uid),
@@ -2023,6 +2026,7 @@ function dispatch(a, b, token) {
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
+  if (a === "buyFoodBatch") return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, purchased:b.quantity};
   if (b.compact === true && (a === "feedBatch" || a === "buy"))
     return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
   const view = state(u, b.materialVersion);

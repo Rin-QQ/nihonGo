@@ -37,7 +37,7 @@ let replay = -1,
   heroScreen = 25;
 // 到達另一個事件點後才恢復舊怪，避免結算或逃跑後原地連戰。
 function refreshMonstersAt(x) {
-  for (const event of route.events) {
+  for (const event of travelEvents()) {
     if (event.type !== "monster" || event.x === x) continue;
     if (event.dead || event.fled) {
       delete event.dead;
@@ -59,7 +59,7 @@ function loadRoute() {
     if (r) {
       const offset = S.lessons.length - (S.kanaTotal - 46);
       const old = r.supplementStart || 63;
-      if (old !== offset) for (const event of r.events) {
+      if (old !== offset) for (const event of [...r.events, ...(r.reviewStops || [])]) {
         if (event.lessons) event.lessons = event.lessons.map(i => i >= old ? i + offset - old : i);
       }
       r.farthest = Math.max(r.farthest || 0,r.position || 0,r.events.at(-1)?.x || 0);
@@ -89,7 +89,7 @@ function saveRoute() {
   } catch {}
 }
 function sceneIcon(type, label) {
-  return `<img src="assets/icon-${type}?v=${iconVersion}" alt="${label}">`;
+  return `<img fetchpriority="low" src="assets/icon-${type}?v=${iconVersion}" alt="${label}">`;
 }
 let iconVersion = 0;
 let S,
@@ -229,7 +229,7 @@ async function act(a, b = {}) {
     if (a === "answer" && !S.battle) {
       encounter = "victory";
       if (current) {
-        let e = route.events.find((e) => e.id === current.id);
+        let e = travelEvents().find((e) => e.id === current.id);
         if (e) e.dead = true;
       }
       current = null;
@@ -360,6 +360,50 @@ if (roomBackground) {
   roomBackground.onerror = retryRoom;
   if (roomBackground.complete && !roomBackground.naturalWidth) retryRoom();
 }
+// 在圖片開始請求前先標示優先度。已進入小屋後的重繪不重播入場。
+let roomShown = false;
+function drawScene(main, html) {
+  if (page !== "home" || !roomBackground) {
+    document.querySelector(".scene-controls")?.classList.remove("room-wait");
+    main.innerHTML = html;
+    return;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  const room = template.content.querySelector("#room");
+  if (!room) {
+    main.replaceChildren(template.content);
+    return;
+  }
+  const furniture = [...room.querySelectorAll(".furniture img")];
+  for (const image of furniture) image.fetchPriority = "high";
+  for (const image of room.querySelectorAll(".scene-icon img,button img,.room-pet img"))
+    image.fetchPriority = "low";
+  main.replaceChildren(template.content);
+  room.prepend(roomBackground);
+}
+function revealRoom(room) {
+  if (roomShown || !room) return;
+  const furniture = [...room.querySelectorAll(".furniture img")];
+  // 所有圖並行解碼。慢圖和壞圖不能一直擋著操作。
+  const layers = [
+    [[roomBackground], ".furniture"],
+    [furniture, ".room-person"],
+    [[...room.querySelectorAll(".room-person img")], ".scene-icon,.room-edit,.room-name,.room-title,.scene-controls"],
+    [[...room.querySelectorAll(".scene-icon img,button img")], ".room-pet"]
+  ];
+  const deadline = new Promise(resolve => setTimeout(resolve, 850));
+  let ready = Promise.resolve();
+  for (const [images, selector] of layers) {
+    const decoded = Promise.allSettled(images.map(img => img.decode()));
+    const nodes = document.querySelectorAll(selector);
+    for (const node of nodes) node.classList.add("room-wait");
+    ready = Promise.race([Promise.all([ready,decoded]),deadline]).then(() => {
+      if (room.isConnected) for (const node of nodes) node.classList.remove("room-wait");
+    });
+  }
+  ready.then(()=>{if (room.isConnected) roomShown = true;});
+}
 function render() {
   let originalPage = page,
     renderWorldPanel = "",
@@ -391,7 +435,8 @@ function render() {
     if (S.battle || encounter === "monster") page = "battle";
     else if (encounter === "npc") page = "learn";
     else page = "world";
-    h = `<div class="travel"><div class="landscape" style="background-position:${-camera * 0.35}px bottom"></div><div class="road" style="background-position:${-camera}px 0"></div><div class="walker" style="left:${heroScreen}%">${avatar()}${speech(true)}</div><div class="travel-pets" style="left:${heroScreen}%">${S.pets
+    const arena = S.battle ? '<div class="battle-stage" data-facing="' + facing + '">' : "";
+    h = `<div class="travel"><div class="landscape" style="background-position:${-camera * 0.35}px bottom"></div><div class="road" style="background-position:${-camera}px 0"></div>${arena}<div class="walker" style="left:${heroScreen}%">${avatar()}${speech(true)}</div><div class="travel-pets" style="left:${heroScreen}%">${S.pets
       .filter((p) => p.active)
       .map(
         (p) =>
@@ -399,7 +444,7 @@ function render() {
       )
       .join(
         "",
-      )}</div>${encounter === "npc" ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset("source-" + (current?.skin ?? 7), "村民") + speech(false)}</span>` : encounter === "monster" || S.battle ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset(S.battle?.level ? bossAsset(S.battle.level) : S.battle?.kind === "N5首領" ? "source-2" : "source-" + (current?.skin ?? 69), "怪物")}</span>` : ""}<a class="return-home" href="#home" data-scene="home" aria-label="返回小屋">${sceneIcon("home", "返回小屋")}</a><a class="scene-icon market" href="#" data-overlay="shop">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><div class="challenge-entry"><button data-overlay="kana">五十音挑戰 ${S.kanaPassed ? "✓" : ""}</button><button data-overlay="boss">⚔ BOSS 挑戰</button></div><button class="travel-hint" data-overlay="journey">${E(routeLabel())}</button></div>`;
+      )}</div>${encounter === "npc" ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset("source-" + (current?.skin ?? 7), "村民") + speech(false)}</span>` : encounter === "monster" || S.battle ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset(S.battle?.level ? bossAsset(S.battle.level) : S.battle?.kind === "N5首領" ? "source-2" : "source-" + (current?.skin ?? 69), "怪物")}</span>` : ""}${arena ? "</div>" : ""}<a class="return-home" href="#home" data-scene="home" aria-label="返回小屋">${sceneIcon("home", "返回小屋")}</a><a class="scene-icon market" href="#" data-overlay="shop">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><div class="challenge-entry"><button data-overlay="kana">五十音挑戰 ${S.kanaPassed ? "✓" : ""}</button><button data-overlay="boss">⚔ BOSS 挑戰</button></div><button class="travel-hint" data-overlay="journey">${E(routeLabel())}</button></div>`;
     panel = h;
     renderWorldPanel = panel;
   }
@@ -436,8 +481,7 @@ function render() {
   }
   let scrollBefore = (m.querySelector(".shop-scroll") || m).scrollTop;
   rememberBagScroll();
-  m.innerHTML = h;
-  if (roomBackground && m.querySelector("#room")) m.querySelector("#room").prepend(roomBackground);
+  drawScene(m,h);
   m.classList.toggle("shop-scroll", page === "shop" && !overlay);
   m.querySelector(".scene-overlay")?.classList.toggle(
     "shop-scroll",
@@ -448,6 +492,7 @@ function render() {
   if (overlay === "shop" || page === "shop")
     (m.querySelector(".shop-scroll") || m).scrollTop = scrollBefore;
   window.layoutRefresh?.();
+  if (page === "home") revealRoom(m.querySelector("#room"));
   if (overlay === "shop" || page === "shop") refreshPurchases();
   if (
     page === "shop" ||
