@@ -5,7 +5,7 @@ function shelfRank(i) {
 }
 
 const shopOrders = [];
-let shopTail = Promise.resolve();
+
 
 // 預留金額只用於畫面。正式餘額、物品 UID 由伺服器提供。
 function availableCoins() {
@@ -40,35 +40,8 @@ function queuePurchase(id) {
   shopOrders.push(order);
   $("#notice").textContent = "";
   refreshPurchases();
-  shopTail = shopTail.then(() => settlePurchase(order));
+  enqueueInventory({ action:"buy", order });
 }
-
-async function settlePurchase(order) {
-  let result, failure = "";
-  try {
-    result = await cloudApi("buy", {id: order.id, requestId: order.requestId});
-  } catch (error) {
-    // 回應遺失時可能已成交，只讀回狀態，不能重送另一筆扣款。
-    failure = order.name + "：" + error.message + "，請確認背包後再購買";
-    try { result = await cloudApi("state"); } catch {}
-  }
-  shopOrders.shift();
-  if (result) {
-    // 保留玩家在等待期間的對話、戰鬥及移動狀態。
-    S.coins = result.coins;
-    S.bag = result.bag;
-    S.items = result.items;
-  }
-  if (overlay === "bag" || page === "bag" || (editing && !overlay)) render();
-  refreshPurchases(failure ? null : order.id);
-  if (failure) $("#notice").textContent = failure;
-}
-
-window.addEventListener("beforeunload", event => {
-  if (!shopOrders.length) return;
-  event.preventDefault();
-  event.returnValue = "";
-});
 
 function shopView() {
   let h = "";

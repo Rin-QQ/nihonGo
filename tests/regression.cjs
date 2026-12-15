@@ -354,6 +354,69 @@ function regression() {
   );
   dispatch("flee", {}, early);
   check.equal(db.users.early.kanaBeforePass, 0);
+  const earlyPlay=(a,b={})=>dispatch(a,b,early);
+  const testUser=db.users.early;
+  const trial=earlyPlay("kanaStart");
+  check.equal(trial.kanaTest.preview.length,50);
+  check.ok(trial.kanaTest.preview.every(q=>!("answer" in q)));
+  const steps=testUser.kanaTest.questions.map(({id,answer})=>({id,answer}));
+  check.throws(()=>earlyPlay("kanaAnswer",{...steps[49],prior:[steps[0],steps[2]]}));
+  check.equal(testUser.kanaTest.index,0);
+  check.match(earlyPlay("kanaAnswer",{...steps[49],prior:steps.slice(0,49)}).feedback,/50\/50/);
+  check.throws(()=>earlyPlay("kanaAnswer",steps[49]));
+  const full=earlyPlay("state");
+  const partial=earlyPlay("state",{materialVersion:full.materialVersion,playing:true});
+  check.ok(!partial.lessons);
+  const hp=earlyPlay("bossStart",{level:"N5"}).battle;
+  const batch=[];
+  let life=hp.hp;
+  for (const q of hp.preview) {
+    const answer=q.options.find(x=>q.text.replace("（　）",x)===q.example);
+    check.ok(answer);
+    batch.push({id:q.id,answer});
+    life-=rules().damage*(batch.length>=5?rules().five:batch.length>=3?rules().triple:100)/100;
+    if(life<=0) break;
+  }
+  const win=earlyPlay("answer",{...batch.at(-1),prior:batch.slice(0,-1)});
+  check.equal(win.bossWins.N5,1);
+  check.throws(()=>earlyPlay("answer",batch.at(-1)));
+  earlyPlay("adopt",{pet:"貓",answer:"ねこ"});
+  for(let i=0;i<3;i++) earlyPlay("buy",{id:"food"});
+  const feeds=testUser.bag.map(x=>({uid:x.uid,index:0}));
+  check.throws(()=>earlyPlay("feedBatch",{feeds:[feeds[0],feeds[0]]}));
+  check.equal(testUser.bag.length,3);
+  const small=earlyPlay("feedBatch",{feeds,compact:true});
+  check.equal(small.pets[0].feeds,3);
+  check.equal(small.bag.length,0);
+  check.throws(()=>earlyPlay("feedBatch",{feeds}));
+  check.equal(lessonIndex(63),lessons.length);
+  for(let j=0;j<lessons.length+supplement.length;j++) check.equal(lessonIndex(storedLesson(j)),j);
+  check.equal(requiredBoss({learned:lessons.length,kanaPassed:true}),"N5");
+  check.equal(requiredBoss({learned:lessons.length,kanaPassed:true,bossWins:{N5:1}}),null);
+  check.throws(()=>earlyPlay("adminClearStudy",{name:"early",confirmName:"early"}));
+  check.throws(()=>admin("adminClearStudy",{name:"early",confirmName:"other"}));
+  testUser.coins+=2000;
+  earlyPlay("buy",{id:"chair"});
+  const keptChair = testUser.bag.at(-1).uid;
+  earlyPlay("place",{uid:keptChair,x:43,y:80});
+  const roomBefore=JSON.stringify(testUser.room);
+  admin("adminDeleteItem",{id:"chair"});
+  check.throws(()=>earlyPlay("buy",{id:"chair"}));
+  check.equal(JSON.stringify(testUser.room),roomBefore);
+  check.ok(earlyPlay("state").bag.some(i=>i.uid===keptChair));
+  admin("adminRestoreItem",{id:"chair"});
+  check.equal(earlyPlay("state").items.filter(i=>i[0]==="chair"&&!i[7]).length,1);
+  const preservedCoins=testUser.coins;
+  earlyPlay("kanaStart");
+  admin("adminClearStudy",{name:"early",confirmName:"early"});
+  check.throws(()=>earlyPlay("state"));
+  check.equal(testUser.coins,preservedCoins);
+  check.equal(JSON.stringify(testUser.room),roomBefore);
+  check.equal(testUser.pets[0].feeds,3);
+  check.equal(testUser.learned,0);
+  check.ok(!testUser.kanaTest && !testUser.kanaPassed && !testUser.battle && testUser.studyEpoch);
+  check.equal(testUser.bossWins.N5,1);
+  check.equal(Object.keys(testUser.stageWins).length,0);
   admin("adminDeleteUser", { name });
   check.ok(!Object.hasOwn(db.users, name));
 }
@@ -362,6 +425,14 @@ console.log(
 );
 
 // 檢查每個既有情境的氣泡、雙方發言與逐句提示。
+const examView = vm.createContext({window:{addEventListener(){}},lessons:vm.runInContext("[...lessons,...supplement]",ctx)});
+vm.runInContext(require("node:fs").readFileSync("website/journey.js","utf8"),examView);
+for(let i=0;i<50;i++) {
+  examView.qs=vm.runInContext("graduationQuestions()",ctx);
+  assert.ok(vm.runInContext("qs.every(q=>kanaSolution(q,lessons)===q.answer)",examView));
+}
+const metrics=vm.runInContext("(()=>{const u=db.users.manager;const a=state(u);return [a,state(u,a.materialVersion)]})()",ctx);
+console.log("PASS 2500 kana previews, batch victory, feeds, reset. Full / cached bytes",metrics.map(x=>Buffer.byteLength(JSON.stringify(x))));
 const view = vm.createContext({
   window: { addEventListener() {} },
   document: { addEventListener() {} },
@@ -375,6 +446,15 @@ vm.runInContext(
     .map((n) => require("node:fs").readFileSync("website/" + n + ".js", "utf8"))
     .join("\n") +
     `
+const route={events:[]};
+for(const [key, [prior]] of Object.entries(reunions)) {
+ const index=Number(key),skin=S.lessons[index].villager;
+ assert.equal(S.lessons[prior].villager,skin);
+ route.events=[{type:"npc",story:1,skin,lessons:[prior]}];
+ assert.ok(villageIntro(index,{skin},"こんにちは","你好").tip);
+ assert.ok(!villageIntro(index,{skin:99},"こんにちは","你好").tip);
+}
+route.events=[];
 for(let i=46;i<S.lessons.length;i++){
  S.nextLesson=i
  const a=lessonTurn()

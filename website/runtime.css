@@ -441,3 +441,20 @@ body[data-page="world"] .lesson-content .speaker {
   .travel .encounter.knocked-out, .battle-panel .finishing-hit { animation: none; }
   .travel .encounter.knocked-out { opacity: .35; }
 }
+
+.scene-controls .hero-select { overflow: hidden; }
+.scene-controls .hero-select img { object-fit:cover; object-position:50% 0; transform:scale(1.55); transform-origin:50% 0; }
+.travel .travel-hint { z-index: 5; font-size:clamp(12px,1.25vw,17px); padding:7px 13px; border-radius:18px; background:#fff3dcee; color:#523b4e; border:1px solid #b28b6d; }
+.waypoints { display:flex; flex-wrap:wrap; gap:8px; }
+.overlay-journey { text-align:left; padding:24px; }
+.overlay-journey button { font-size:16px; }
+@keyframes chosen { from { transform:scale(.94); background:#ffe68a; } to { transform:scale(1); } }
+.chosen-action { animation:chosen 420ms ease-out; }
+@media (prefers-reduced-motion:no-preference) {
+  .syncing :is(.overlay-boss,.overlay-kana) button.chosen-action { animation:chosen 760ms ease-in-out infinite alternate; }
+  .kana-question { animation:quiz-in 150ms ease-out; }
+  @keyframes quiz-in { from { opacity:.6; transform:translateY(4px); } }
+}
+
+.growing { color:#8b4c21; font-weight:bold; }
+@media (prefers-reduced-motion:no-preference) { .growing { animation:quiz-in .5s infinite alternate; } }

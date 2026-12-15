@@ -50,20 +50,27 @@ function lessonTurn() {
   }
   const lesson = S.lessons[index];
   if (!lesson || (replay < 0 && current?.count >= 5)) return null;
-  const scene = situations[lesson.pairs[0][0]];
+  const scene = lesson.scene || situations[lesson.pairs[0][0]];
   const lines = scene
     ? scene.map((row) => row[0])
     : conversations[lesson.title];
   const pair = lesson.pairs[0];
   const fallback = lesson.dialogue?.replace(/^村民：/, "").split("。") || [];
-  const [jp, zh] = lines
+  let [jp, zh] = lines
     ? lines[turn].split("｜")
     : [fallback[0] || pair[0], pair[1]];
-  const [bubble, tip] = scene?.[turn].slice(1) ||
+  let [bubble, tip] = scene?.[turn].slice(1) ||
     hints[lesson.title]?.[turn] || [
       pair[0],
       fallback.slice(1).join("。") || lesson.tip || "",
     ];
+  if (lines && turn === 0 && lesson.villager) {
+    const intro = villageIntro(index, current, jp, zh);
+    jp = intro.jp;
+    zh = intro.zh;
+    if (intro.bubble) bubble = intro.bubble;
+    if (intro.tip) tip = intro.tip;
+  }
   return {
     index,
     lesson,
@@ -84,6 +91,7 @@ function speech(player) {
 }
 function learnView() {
   const t = lessonTurn();
+  if (!t && S.requiredBoss) return `<p>${E(S.requiredBoss)} 教材已完成，挑戰首領吧！</p><button data-overlay="boss">挑戰 BOSS</button><button data-leave-npc>稍後再戰</button>`;
   if (!t)
     return !S.kanaPassed
       ? '<button data-overlay="kana">五十音挑戰</button><button data-leave-npc>稍後再考</button>'

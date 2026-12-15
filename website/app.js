@@ -48,7 +48,21 @@ function refreshMonstersAt(x) {
 function loadRoute() {
   try {
     let r = JSON.parse(localStorage.getItem("route8:" + S.name));
+    if ((r?.studyEpoch || "") !== (S.studyEpoch || "")) {
+      route = {events:[],next:140,reviewed:0,respawnV17:true,studyEpoch:S.studyEpoch};
+      current = null;
+      position = 0;
+      encounter = "walk";
+      saveRoute();
+      return;
+    }
     if (r) {
+      const offset = S.lessons.length - (S.kanaTotal - 46);
+      const old = r.supplementStart || 63;
+      if (old !== offset) for (const event of r.events) {
+        if (event.lessons) event.lessons = event.lessons.map(i => i >= old ? i + offset - old : i);
+      }
+      r.farthest = Math.max(r.farthest || 0,r.position || 0,r.events.at(-1)?.x || 0);
       route = r;
       position = r.position || 0;
       const end = Math.max(position, route.events.at(-1)?.x || 0);
@@ -70,7 +84,7 @@ function saveRoute() {
   try {
     localStorage.setItem(
       "route8:" + S.name,
-      JSON.stringify({ ...route, position, current }),
+      JSON.stringify({ ...route, position, current, studyEpoch: S.studyEpoch, supplementStart:S.lessons.length - (S.kanaTotal - 46) }),
     );
   } catch {}
 }
@@ -94,21 +108,35 @@ const esc = (s) =>
 const E = esc;
 async function api(a, b = {}) {
   // 其他交易先等先前的購買結算，避免舊回應蓋掉新背包。
-  if (typeof shopOrders !== "undefined" && shopOrders.length) await shopTail;
+  const leaving = escapeSave;
+  if (typeof inventoryPending === "function" && inventoryPending()) await inventoryTail;
+  if (leaving) await leaving;
   return cloudApi(a, b);
 }
+let escapeSave = null;
 let savingLesson = false;
 let queuedChallenge = null;
 let openingMonster = null;
 let resumeChallenge = null;
 async function act(a, b = {}) {
   if (!S || !window.gameVerified) {
-    $("#notice").textContent = "正在確認雲端資料，請稍候";
+    document.querySelector("main")?.animate([{opacity:0.87},{opacity:1}],240);
     return;
   }
+  if (S.materialVersion && (a === "feed" || (a === "useItem" && S.bag.some(x => x.uid === b.uid && x.id === "food"))))
+    return queueFeed(b.index,b.uid);
   if (a === "buy") {
     queuePurchase(b.id);
     return;
+  }
+  if (a === "flee" && savingLesson) {
+    if (resumeChallenge) {
+      resumeChallenge(null);
+      resumeChallenge = null;
+      S.battle = null;
+      queuedChallenge = null;
+    }
+    return leaveBattle();
   }
   if (busy) {
     if (savingLesson && encounter === "monster" && a === "start" &&
@@ -120,13 +148,15 @@ async function act(a, b = {}) {
     if (savingLesson && resumeChallenge && !queuedChallenge) {
       if (a === "answer" && previewAnswer(b)) return;
       if (a === "nextQuestion" && previewNextQuestion()) return;
-      if (["answer", "flee", "useItem"].includes(a)) queuedChallenge = { a, b, target:current };
+      if (["answer", "useItem"].includes(a)) queuedChallenge = { a, b, target:current };
       return;
     }
-    if (savingLesson && encounter === "monster" && ["start", "flee"].includes(a) && !queuedChallenge)
+    if (savingLesson && encounter === "monster" && a === "start" && !queuedChallenge)
       queuedChallenge = { a, b, target: current };
     return;
   }
+  if (a === "flee") return leaveBattle();
+  if (a === "kanaAnswer" && previewKana(b)) return;
   if (a === "start" && b.kind === "小怪" && !S.battle && S.practice?.length && !pendingLessons.length) {
     openPreparedMonster(S.practice);
     return;
@@ -163,8 +193,9 @@ async function act(a, b = {}) {
     }
     if (a === "answer") rememberChecked(S.battle?.q, response.checked);
     S = response;
+    if (a === "kanaAnswer" || a === "kanaStart") pendingKana.length = 0;
     if (a === "learn") pendingLessons.length = 0;
-    if (a === "answer" || a === "flee") {
+    if (a === "answer") {
       pendingAnswers.length = 0;
       resumeId = "";
     }
@@ -188,17 +219,6 @@ async function act(a, b = {}) {
         encounter = "walk";
         current = null;
       }
-      wrongFeedback = "";
-      saveRoute();
-    }
-    if (a === "flee") {
-      if (current) {
-        let e = route.events.find((e) => e.id === current.id);
-        if (e) e.fled = true;
-      }
-      encounter = "walk";
-      current = null;
-      keys.clear();
       wrongFeedback = "";
       saveRoute();
     }
@@ -248,7 +268,7 @@ async function act(a, b = {}) {
       render();
     }
     feedback = e.message;
-    if (a === "answer" && document.querySelector(".finishing-hit")) render();
+    if (a === "kanaAnswer" || (a === "answer" && document.querySelector(".finishing-hit"))) render();
     $("#notice").textContent = feedback;
     try {
       S = await api("state");
@@ -357,7 +377,7 @@ function render() {
       )
       .join(
         "",
-      )}</div>${encounter === "npc" ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset("source-" + (current?.skin ?? 7), "村民") + speech(false)}</span>` : encounter === "monster" || S.battle ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset(S.battle?.level ? bossAsset(S.battle.level) : S.battle?.kind === "N5首領" ? "source-2" : "source-" + (current?.skin ?? 69), "怪物")}</span>` : ""}<a class="return-home" href="#home" data-scene="home" aria-label="返回小屋">${sceneIcon("home", "返回小屋")}</a><a class="scene-icon market" href="#" data-overlay="shop">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><div class="challenge-entry"><button data-overlay="kana">五十音挑戰 ${S.kanaPassed ? "✓" : ""}</button><button data-overlay="boss">⚔ BOSS 挑戰</button></div><div class="travel-hint">${S.kanaPassed ? "N5 冒險" : "新手村"} · A / D 或 ← / → 移動 · ${Math.floor(position / 10)} m</div></div>`;
+      )}</div>${encounter === "npc" ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset("source-" + (current?.skin ?? 7), "村民") + speech(false)}</span>` : encounter === "monster" || S.battle ? `<span class="encounter" style="left:${facing === "left" ? 20 : 70}%;right:auto" data-facing="${facing}">${asset(S.battle?.level ? bossAsset(S.battle.level) : S.battle?.kind === "N5首領" ? "source-2" : "source-" + (current?.skin ?? 69), "怪物")}</span>` : ""}<a class="return-home" href="#home" data-scene="home" aria-label="返回小屋">${sceneIcon("home", "返回小屋")}</a><a class="scene-icon market" href="#" data-overlay="shop">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><div class="challenge-entry"><button data-overlay="kana">五十音挑戰 ${S.kanaPassed ? "✓" : ""}</button><button data-overlay="boss">⚔ BOSS 挑戰</button></div><button class="travel-hint" data-overlay="journey">${E(routeLabel())}</button></div>`;
     panel = h;
     renderWorldPanel = panel;
   }
@@ -370,15 +390,13 @@ function render() {
         : h;
     page = overlay;
   }
-  if (page === "kana") {
-    let t = S.kanaTest;
-    h = `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p>目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
-  }
+  if (page === "kana") h = kanaPanel();
   if (page === "boss")
     h = `<h1>JLPT BOSS 挑戰</h1><p>自由選擇難度 · 擊敗首領可獲得 ${S.rules.bossReward ?? S.rules.reward} SSB · 題庫試行版</p><div class="boss-grid">${bosses.map(([level, name, id]) => `<section><img src="assets/source-${id}" alt="${name}"><h2>${level} · ${name}</h2><p>${S.rules.boss} HP · 通關 ${S.bossWins?.[level] || 0} 次</p>${btn("挑戰", "bossStart", { level }, !!S.battle || (!S.admin && !S.kanaPassed))}</section>`).join("")}</div>`;
   if (page === "shop") h = shopView();
   if (page === "bag") h = bagView();
   if (page === "pets" || page === "character") h = petsView();
+  if (page === "journey") h = routePanel();
   if (page === "hero") h = characterView();
   if (page === "settings")
     h = `<h1>設定</h1><section><label>自訂背景音樂（本機檔案）<input type="file" accept="audio/*" id="music"></label><audio controls loop id="audio"></audio><p>音樂僅於本頁播放；未上傳至伺服器。</p></section>`;
@@ -476,10 +494,12 @@ document.addEventListener("click", async (e) => {
     overlay = o.dataset.overlay;
     if (overlay === "bag") openBag();
     render();
+    if (overlay === "shop" && Date.now() - catalogAt > 60000) refreshCatalog();
     return;
   }
   let b = e.target.closest("button");
   if (!b) return;
+  if (b.hasAttribute("data-warp")) return warpTo(b.dataset.warp);
   if (b.dataset.productEdit) {
     let i = item(b.dataset.productEdit),
       f = $("#adminItem");
@@ -522,6 +542,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (b.hasAttribute("data-close-overlay")) {
+    if (overlay === "kana" && pendingKana.length && !busy) act("kanaAnswer", { ...pendingKana.at(-1), prior: pendingKana.slice(0,-1) });
     overlay = "";
     render();
     return;
@@ -572,6 +593,10 @@ document.addEventListener("click", async (e) => {
       return;
     }
     if (a.startsWith("adminDelete") && !confirm("確定刪除？")) return;
+    if (!busy && ["kanaStart","bossStart","start","answer","kanaAnswer","look"].includes(a)) {
+      b.classList.add("chosen-action");
+      b.addEventListener("animationend", () => b.classList.remove("chosen-action"), {once:true});
+    }
     act(a, JSON.parse(b.dataset.args));
   }
   if (b.dataset.speak && window.speechSynthesis) {
@@ -589,7 +614,8 @@ document.addEventListener("submit", async (e) => {
   if (a === "auth") {
     if (busy) return;
     busy = true;
-    $("#notice").textContent = "連線中…";
+    $("#notice").textContent = "";
+    e.submitter?.classList.add("chosen-action");
     try {
       await api(e.submitter?.value || "login", b);
       location.href = "game.html";
@@ -597,6 +623,7 @@ document.addEventListener("submit", async (e) => {
       $("#notice").textContent = err.message;
     } finally {
       busy = false;
+      e.submitter?.classList.remove("chosen-action");
     }
     return;
   }
@@ -717,7 +744,7 @@ function paginate() {
 }
 
 // Refresh catalog without resetting the player's active scene or battle.
-let catalogRefreshing = false;
+let catalogRefreshing = false, catalogAt = Date.now();
 async function refreshCatalog() {
   if (
     !S ||
@@ -730,6 +757,7 @@ async function refreshCatalog() {
   catalogRefreshing = true;
   try {
     let v = await api("state");
+    catalogAt = Date.now();
     if (
       !busy &&
       (overlay === "shop" || page === "shop") &&
@@ -792,8 +820,8 @@ window.addEventListener("DOMContentLoaded", () => {
   }
   if (page !== "index")
     api("state", { withLayout: true })
-      .then((v) => {
-        S = v;
+      .then(async (v) => {
+        S = await restoreChallenge(v);
         loadRoute();
         render();
         window.loadInitialLayout?.(v.liveLayout);

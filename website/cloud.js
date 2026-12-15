@@ -1,3 +1,4 @@
+let gameMaterial;
 const productImages = new Map();
 function productSrc(key) {
   return String(key).startsWith("data:image/webp;base64,")
@@ -15,6 +16,9 @@ function readGameCache() {
   }
 }
 async function cloudApi(action, data = {}) {
+  if (["home","world"].includes(document.body.dataset.page)) {
+    data = { ...data, playing:true, materialVersion:gameMaterial?.version };
+  }
   if (window.MODE === "Local") {
     const delay = Number(localStorage.getItem("delay"));
     if (delay)
@@ -45,6 +49,10 @@ async function cloudApi(action, data = {}) {
     });
     const v = await r.json();
     if (v.error) throw Error(v.error);
+    if (v.materialVersion) {
+      if (v.lessons) gameMaterial = {version:v.materialVersion, lessons:v.lessons};
+      else if (gameMaterial?.version === v.materialVersion) v.lessons = gameMaterial.lessons;
+    }
     if (v.token) {
       sessionStorage.setItem("kotonoha.sid", v.token);
       delete v.token;

@@ -257,20 +257,22 @@ function tick(t) {
       if (road) road.style.backgroundPosition = `${-camera}px 0`;
       if (walker) walker.style.left = heroScreen + "%";
       let hint = $(".travel-hint");
-      if (hint)
-        hint.textContent = `${S.kanaPassed ? "N5 冒險" : "新手村"} · A / D 或 ← / → 移動 · ${Math.floor(position / 10)} m`;
+      route.farthest = Math.max(route.farthest || 0,position);
+      if (hint && Math.floor(position / 10) !== Math.floor(old / 10)) hint.textContent = routeLabel();
       if (dir > 0 && position >= route.next) {
         let previous = route.events.at(-1);
         let type =
           (S.admin || S.learned >= 5 || savingLesson) && previous?.type === "npc" ? "monster" : "npc";
         if (type === "monster") route.reviewed = savingLesson ? S.learned + pendingLessons.length + 1 : S.learned;
+        const expected = savingLesson ? S.lessonPlan?.at(-1) + 1 : S.nextLesson;
         route.events.push({
           id: route.next,
+          story: 1,
           x: route.next,
           type,
           skin:
             type === "npc"
-              ? 7 + Math.floor(Math.random() * 5)
+              ? S.lessons[expected]?.villager ?? 7 + Math.floor(Math.random() * 5)
               : 69 + Math.floor(Math.random() * 5),
           count: 0,
         });
@@ -286,6 +288,10 @@ function tick(t) {
       if (hit) {
         position = hit.x;
         refreshMonstersAt(hit.x);
+        if (hit.type === "npc" && !hit.lessons?.length && S.lessons[S.nextLesson]?.villager && !savingLesson) {
+          hit.skin = S.lessons[S.nextLesson].villager;
+          hit.story = 1;
+        }
         current = hit;
         // 折返同一位村民也要從第一句開始。
         if (hit.type === "npc") turnKey = "";

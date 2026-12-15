@@ -7,6 +7,7 @@ const code =
     "GameData",
     "Kana",
     "GameRules",
+    "Village",
     "Layout",
     "Actions",
     "Rows",

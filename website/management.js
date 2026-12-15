@@ -7,7 +7,7 @@ function managementPanel() {
       S.accounts
         .map(
           (u) =>
-            `<section><strong>${E(u.name)}</strong> · ${u.coins} SSB · ${u.gems} 寶石 · 進度 ${u.learned} ${u.admin ? "管理員" : `<button data-manage="${u.disabled ? "adminEnable" : "adminDisable"}" data-name="${E(u.name)}">${u.disabled ? "恢復" : "停用"}</button><button data-manage="adminReset" data-name="${E(u.name)}">重設密碼</button>`}</section>`,
+            `<section><strong>${E(u.name)}</strong> · ${u.coins} SSB · ${u.gems} 寶石 · 進度 ${u.learned} ${!u.admin || u.name === S.name ? `<button data-manage="adminClearStudy" data-name="${E(u.name)}">清除學習進度</button>` : ""} ${u.admin ? "管理員" : `<button data-manage="${u.disabled ? "adminEnable" : "adminDisable"}" data-name="${E(u.name)}">${u.disabled ? "恢復" : "停用"}</button><button data-manage="adminReset" data-name="${E(u.name)}">重設密碼</button>`}</section>`,
         )
         .join(""),
     );
@@ -87,6 +87,11 @@ document.addEventListener("click", async (e) => {
   const { manage, name, id } = button.dataset;
   const data = { name, id };
   try {
+    if (manage === "adminClearStudy") {
+      data.confirmName = prompt("清除「" + name + "」的教材、考試、戰鬥及路線進度，重設階段門檻。保留勝場紀錄、金幣、物品與寵物。請輸入完整帳號確認。");
+      if (data.confirmName === null) return;
+      if (data.confirmName !== name) throw Error("帳號不符，未清除");
+    }
     if (manage === "adminLesson") {
       data.index = Number(button.dataset.index);
       data.note = prompt("教材補充", S.lessons[data.index].note);

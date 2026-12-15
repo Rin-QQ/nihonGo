@@ -34,7 +34,18 @@ const supplement = kanaGroups.slice(1).flatMap((group, i) =>
     ][i],
   })),
 );
+function lessonLevel(index) {
+  return index < 46 || index >= lessons.length ? "新手村" : lessons[index].level || "N5";
+}
+function requiredBoss(u) {
+  if (!u.kanaPassed || u.learned <= 46) return null;
+  const level = lessonLevel(u.learned - 1);
+  const passed = u.stageWins || u.bossWins || {};
+  return (u.learned === lessons.length || lessonLevel(u.learned) !== level) && !passed[level]
+    ? level : null;
+}
 function nextLesson(u) {
+  if (requiredBoss(u)) return null;
   if (u.learned >= lessons.length) return null;
   if (u.learned !== 46 || u.kanaPassed) return u.learned;
   return (u.kanaExtra || 0) < supplement.length

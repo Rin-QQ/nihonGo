@@ -100,6 +100,7 @@ function snapshot() {
     Questions: db.extra,
     Meta: {
       notes: db.notes || {},
+      bookVersion: db.bookVersion || 0,
       bossOverrides: db.bossOverrides || {},
       rules: rules(),
       audit: db.audit || [],
@@ -121,7 +122,7 @@ function loadAll(action) {
   if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
     // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
     const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
-      "flee", "kanaAnswer", "kanaStart", "feed", "petWear", "petActive",
+      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "petWear", "petActive",
       "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
     const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
       ["state", "place"].includes(action) ? ["PlayerAuth"] : []);
@@ -385,7 +386,18 @@ const supplement = kanaGroups.slice(1).flatMap((group, i) =>
     ][i],
   })),
 );
+function lessonLevel(index) {
+  return index < 46 || index >= lessons.length ? "新手村" : lessons[index].level || "N5";
+}
+function requiredBoss(u) {
+  if (!u.kanaPassed || u.learned <= 46) return null;
+  const level = lessonLevel(u.learned - 1);
+  const passed = u.stageWins || u.bossWins || {};
+  return (u.learned === lessons.length || lessonLevel(u.learned) !== level) && !passed[level]
+    ? level : null;
+}
 function nextLesson(u) {
+  if (requiredBoss(u)) return null;
   if (u.learned >= lessons.length) return null;
   if (u.learned !== 46 || u.kanaPassed) return u.learned;
   return (u.kanaExtra || 0) < supplement.length
@@ -566,7 +578,8 @@ function repairKanaGaps(test) {
   }
 }
 
-function state(u) {
+function state(u, cachedVersion) {
+  const materialVersion = "village1-" + (db.bookVersion || "");
   return {
     name: u.name,
     rules: rules(),
@@ -577,9 +590,15 @@ function state(u) {
     learned: u.learned,
     kanaBeforePass: u.kanaBeforePass,
     kanaPassed: !!u.kanaPassed,
+    studyEpoch: u.studyEpoch || "",
+    requiredBoss: requiredBoss(u),
+    stageWins: u.stageWins || u.bossWins || {},
     kanaTest: u.kanaTest && {
       index: u.kanaTest.index,
       total: u.kanaTest.questions.length,
+      preview: u.kanaTest.questions.slice(u.kanaTest.index).map(q => ({
+        id: q.id, text: q.text, options: q.options
+      })),
       score: u.kanaTest.score,
       q: (({ text, options, id }) => ({ text, options, id }))(
         u.kanaTest.questions[u.kanaTest.index],
@@ -618,12 +637,14 @@ function state(u) {
     lessonPlan: planLessons(u),
     kanaExtra: u.kanaExtra || 0,
     kanaTotal: 46 + supplement.length,
-    lessons: [...lessons, ...supplement].map((l, i) => ({
+    materialVersion,
+    lessons: cachedVersion === materialVersion ? undefined : [...lessons, ...supplement].map((l, i) => ({
       ...l,
-      note: db.notes?.[i] || "",
+      level: lessonLevel(i),
+      note: db.notes?.[storedLesson(i)] || "",
     })),
     users: u.admin ? Object.keys(db.users) : undefined,
-    extra: u.admin ? db.extra : undefined,
+    extra: u.admin ? db.extra.map(q => ({ ...q, lesson:lessonIndex(q.lesson) })) : undefined,
   };
 }
 function shuffle(a) {
@@ -919,8 +940,8 @@ function makeQuestion(u) {
   let extra = db.extra.filter(
     (q) =>
       !q.disabled &&
-      q.lesson < u.learned &&
-      (u.learned <= 46 || q.lesson >= 46) &&
+      lessonIndex(q.lesson) < u.learned &&
+      (u.learned <= 46 || lessonIndex(q.lesson) >= 46) &&
       Array.isArray(q.options) &&
       q.options.length === 4 &&
       new Set(q.options).size === 4 &&
@@ -1172,6 +1193,152 @@ function initializeCatalog() {
   }
 }
 
+// 既有 N5 課號 46–62。新課追加在後面，補充假名在題庫與筆記沿用舊編號。
+const n5Walk = [
+  {
+    title: "車站前的約定",
+    words: [["九時に会います","九點見面","九點出發","九點回家","七點見面"],["駅の前","車站前面","車站後面","車站裡面","車站旁邊"],["待ちます","等候","碰面","離開","回去"]],
+    scene: [
+      ["おはよう！今日[きょう]は誰[だれ]かと会[あ]いますか。｜早安！今天有跟誰約好嗎？","誰と？","誰讀だれ。と標出一起見面的對象。"],
+      ["九時[くじ]に会[あ]います。場所[ばしょ]は駅[えき]の前[まえ]です。｜九點見，地點在車站前。","九時に！","具體時間後面加に。九時讀くじ。"],
+      ["まだ八時半[はちじはん]ですね。ここで待[ま]ちますか。｜現在才八點半，要在這裡等嗎？","ここで？","で標出等候這個動作發生的地點。"],
+      ["はい。ここで本[ほん]を読[よ]みます。｜好，我在這裡看書。","本を読みます","還記得那本旅遊書嗎？用を標出閱讀的對象。"],
+    ],
+  },
+  {
+    title: "公車往哪裡開",
+    words: [["公園まで","到公園為止","從公園開始","公園裡面","公園旁邊"],["バスに乗ります","搭上公車","下公車","搭上電車","等公車"],["降ります","下車","上車","轉車","開車"]],
+    scene: [
+      ["おはよう！公園[こうえん]まで歩[ある]きますか。｜早安！要走到公園嗎？","公園まで？","まで指出移動的終點。"],
+      ["少[すこ]し遠[とお]いですね。バスに乗[の]りましょう。｜有點遠呢，我們搭公車吧。","バスに乗ります","バスで行きます說明交通方式，バスに乗ります強調上車。"],
+      ["どこで降[お]りますか。｜在哪裡下車？","どこで？","下車的地點用で。降ります在交通情境讀おります。"],
+      ["公園前[こうえんまえ]で降[お]ります。｜在公園前站下車。","公園前です","跟駅の前一樣，前讀まえ。站名常省去の。"],
+    ],
+  },
+  {
+    title: "公園問路",
+    words: [["右","右邊","左邊","前面","後面"],["まっすぐ","直直地","慢慢地","一起","馬上"],["左","左邊","右邊","上面","下面"]],
+    scene: [
+      ["こんにちは。公園[こうえん]の入[い]り口[ぐち]を探[さが]していますか。｜你好，在找公園入口嗎？","入り口？","入口讀いりぐち。探しています表示正在找。"],
+      ["はい。この道[みち]をまっすぐ行[い]きますか。｜對，沿這條路直走嗎？","まっすぐ？","道を表示經過的路線。まっすぐ行きます就是直走。"],
+      ["ええ。次[つぎ]の角[かど]を右[みぎ]に曲[ま]がってください。｜對，下一個轉角請右轉。","右に！","右に表示往右，左に則是往左。"],
+      ["あ、左[ひだり]に大[おお]きい木[き]がありますね。ありがとう！｜啊，左邊有棵大樹呢。謝謝！","大きい木！","回想大きい木。描述眼前有一棵樹用あります。"],
+    ],
+  },
+  {
+    title: "樹下避雨",
+    words: [["雨が降っています","正在下雨","正在下雪","雨停了","天氣很熱"],["傘","雨傘","帽子","外套","鞋子"],["貸します","借給別人","向人借入","歸還","購買"]],
+    scene: [
+      ["こんにちは。雨[あめ]が降[ふ]っていますね。傘[かさ]はありますか。｜你好，下雨了呢。你有傘嗎？","傘は？","降る表示雨雪降下，降っています描述此刻正在下。"],
+      ["いいえ。あの木[き]の下[した]で少[すこ]し待[ま]ちます。｜沒有。我在那棵樹下等一下。","木の下で","沿用車站的ここで待ちます，這次把地點換成樹下。"],
+      ["傘[かさ]が二本[にほん]ありますよ。一本[いっぽん]貸[か]します。｜我有兩把傘，借你一把。","貸しますよ","傘用本計數。貸します是把東西借出去。"],
+      ["ありがとうございます。今度[こんど]、返[かえ]しますね。｜謝謝，下次見面就還你。","返しますね","今度在這裡指下一次見面。"],
+    ],
+  },
+  {
+    title: "雨後的早晨",
+    words: [["これから","接下來","剛才","上星期","每天"],["昨日","昨天","今天","明天","後天"],["晴れ","晴天","下雨","陰天","下雪"]],
+    scene: [
+      ["おはよう！今日[きょう]は晴[は]れですね。｜早安！今天放晴了呢。","今日は晴れ","晴れ是名詞，後面接です。ね用來分享感受。"],
+      ["はい。昨日[きのう]は雨[あめ]でしたね。｜是啊，昨天下雨呢。","昨日は雨","名詞句的過去形式是でした。"],
+      ["これからどこへ行[い]きますか。｜接下來要去哪裡？","どこへ？","へ標示方向，作為助詞讀え。"],
+      ["駅[えき]の前[まえ]の店[みせ]へ行[い]きます。｜我要去車站前的店。","駅の前の店","兩個の把車站、前面、店串成一個地點。"],
+    ],
+  },
+  {
+    title: "挑選明信片",
+    words: [["いくらですか","多少錢","幾點鐘","在哪裡","有幾個"],["一枚","一張","一把","一杯","一雙"],["百円","一百日圓","一千日圓","十日圓","五百日圓"]],
+    scene: [
+      ["こんにちは。村[むら]の写真[しゃしん]のはがきはいかがですか。｜你好，看看印著村子照片的明信片好嗎？","はがきは？","はがき是明信片。いかがですか也能用來推薦商品。"],
+      ["きれいですね。一枚[いちまい]いくらですか。｜好漂亮。一張多少錢？","いくら？","紙張等薄平的東西用枚計數。いくら問價格。"],
+      ["一枚[いちまい]百円[ひゃくえん]です。｜一張一百日圓。","百円です","百讀ひゃく，日圓的円讀えん。"],
+      ["じゃ、二枚[にまい]ください。｜那請給我兩張。","二枚ください","記得りんごを二つください嗎？換成紙張就說二枚。"],
+    ],
+  },
+  {
+    title: "郵局問路",
+    words: [["郵便局","郵局","醫院","銀行","圖書館"],["隣","隔壁","對面","裡面","上面"],["近く","附近","遠方","左邊","後面"]],
+    scene: [
+      ["こんにちは。地図[ちず]を見[み]ていますね。｜你好，你在看地圖啊。","地図？","見ています描述眼前正在做的事。"],
+      ["はい。近[ちか]くに郵便局[ゆうびんきょく]がありますか。｜對，附近有郵局嗎？","郵便局は？","に指出存在的位置，詢問建築物用ありますか。"],
+      ["銀行[ぎんこう]の隣[となり]にありますよ。｜就在銀行隔壁。","銀行の隣","把「駅の前」的前換成隣，就表示隔壁。"],
+      ["ありがとう。はがきを出[だ]しに行[い]きます。｜謝謝，我去寄明信片。","出しに行きます","出します去掉ます，接に行きます表示去做某事。"],
+    ],
+  },
+  {
+    title: "圖書館的時間",
+    words: [["図書館","圖書館","電影院","餐廳","書店"],["何時から","從幾點開始","到幾點為止","星期幾","幾個小時"],["午後","下午","上午","昨晚","清晨"]],
+    scene: [
+      ["こんにちは。図書館[としょかん]で勉強[べんきょう]しませんか。｜你好，要不要一起去圖書館念書？","勉強しませんか","ませんか也可以委婉地邀請對方。"],
+      ["いいですね。図書館[としょかん]は何時[なんじ]からですか。｜好啊，圖書館幾點開？","何時から？","から是起點。何時から詢問開始時間。"],
+      ["朝[あさ]の九時[くじ]から午後[ごご]五時[ごじ]までです。｜早上九點到下午五點。","九時から五時まで","から和まで也可以表示一段時間。"],
+      ["じゃ、午後[ごご]二時[にじ]に行[い]きましょう。｜那我們下午兩點去吧。","二時に！","約定碰面的時刻時，用時間加に。"],
+    ],
+  },
+  {
+    title: "借一本書",
+    words: [["借ります","借入","借給別人","還回去","送給別人"],["旅行","旅行","工作","考試","運動"],["一緒に","一起","獨自","偶爾","馬上"]],
+    scene: [
+      ["こんにちは。何[なに]を読[よ]んでいますか。｜你好，你正在讀什麼？","何を？","読んでいます強調正在讀。"],
+      ["旅行[りょこう]の本[ほん]です。海[うみ]の写真[しゃしん]がきれいですよ。｜是旅遊書，海邊的照片很漂亮喔。","旅行の本","旅行の本用の連接主題和書。"],
+      ["私[わたし]も見[み]たいです。一緒[いっしょ]に見[み]ませんか。｜我也想看，要不要一起看？","一緒に？","想做某事時，把ます換成たいです。"],
+      ["はい。今日[きょう]はこの本[ほん]を借[か]ります。｜好，我今天要借這本書。","借ります","借ります是借進來，貸します是借出去。"],
+    ],
+  },
+  {
+    title: "車站買票",
+    words: [["切符","車票","地圖","明信片","信封"],["往復","來回","單程","直達","轉車"],["二人","兩個人","兩張","兩天","兩次"]],
+    scene: [
+      ["こんにちは。海[うみ]まで電車[でんしゃ]で行[い]きませんか。｜你好，想搭電車去海邊嗎？","電車で？","搭公車說バスで，搭電車則說電車で。"],
+      ["いいですね。二人[ふたり]で行[い]きましょう。｜好啊，我們兩個一起去吧。","二人で！","一人讀ひとり，二人讀ふたり。"],
+      ["切符[きっぷ]は片道[かたみち]ですか、往復[おうふく]ですか。｜車票要單程還是來回？","どちら？","往復是去程加回程，片道只有一程。"],
+      ["往復[おうふく]にしましょう。｜買來回票吧。","往復に！","跟水にします一樣，名詞加にします表示選定。"],
+    ],
+  },
+  {
+    title: "海邊的相機",
+    words: [["写真を撮ります","拍照","看照片","畫圖","買相機"],["海","大海","高山","河川","湖泊"],["青い","藍色的","紅色的","白色的","黑色的"]],
+    scene: [
+      ["こんにちは。海[うみ]が青[あお]いですね！｜你好，海水好藍啊！","青いですね","青い可以直接接名詞，例如青い海。"],
+      ["きれいですね。ここで写真[しゃしん]を撮[と]ります。｜真漂亮，我在這裡拍張照。","写真を撮ります","拍照片用撮ります，地點用で。"],
+      ["私[わたし]も入[はい]っていいですか。｜我也可以入鏡嗎？","私も？","も表示也，動詞て形加もいいですか用來請求許可。"],
+      ["もちろん！じゃ、撮[と]りますよ。｜當然！那我要拍囉。","撮りますよ","よ可以提醒對方注意接下來的動作。"],
+    ],
+  },
+  {
+    title: "相片送給誰",
+    words: [["見せます","給人看","自己看","尋找","拍攝"],["家族","家人","朋友","老師","同事"],["送ります","寄送","收到","等候","閱讀"]],
+    scene: [
+      ["こんにちは。カメラの写真[しゃしん]、見[み]てもいいですか。｜你好，可以看看相機裡的照片嗎？","見てもいい？","想先徵求同意可以說見てもいいですか。"],
+      ["どうぞ。家族[かぞく]にもこの写真[しゃしん]を見[み]せます。｜請看。我也會把這張照片給家人看。","家族にも","見せます前面用に標出要給誰看，も表示也。"],
+      ["いいですね。私[わたし]にも送[おく]ってください。｜真棒，也請傳給我。","私にも！","送ります的て形是送って。加ください可提出請求。"],
+      ["はい、今夜[こんや]送[おく]りますね。｜好，我今晚傳給你。","今夜送ります","今夜和明日一樣，通常直接接動詞。"],
+    ],
+  },
+];
+for (const unit of n5Walk) {
+  const pairs = [];
+  for (const [jp,zh,...other] of unit.words) {
+    pairs.push([jp,zh]);
+    distractors[zh] = other;
+    const example = unit.scene.find(row => row[0].replace(/\[[^\]]+\]/g,"").includes(jp));
+    explanations[jp] = jp + " 表示「" + zh + "」。" + (example ? example[2] : "");
+  }
+  lessons.push({title:unit.title,level:"N5",pairs,scene:unit.scene});
+}
+const villageCast = [7,10,11,9,8,7,10,8,9,10,8,11,7,11,8,9,8,11,7,10,8,11,9,10,8,7,10,7,9];
+for (let i=0; i<villageCast.length; i++) lessons[i+46].villager = villageCast[i];
+
+function storedLesson(i) {
+  if (i < 63) return i;
+  return i >= lessons.length ? 63 + i - lessons.length : i + supplement.length;
+}
+function lessonIndex(key) {
+  if (key < 63) return key;
+  return key < 63 + supplement.length ? lessons.length + key - 63 : key - supplement.length;
+}
+
+
 const props = [
   "x",
   "y",
@@ -1405,11 +1572,18 @@ function dispatch(a, b, token) {
     u.kanaTest = { index: 0, score: 0, questions: graduationQuestions() };
   }
   if (a === "kanaAnswer") {
-    let t = u.kanaTest,
-      q = t?.questions[t.index];
-    assert(q && q.id === b.id && q.options.includes(b.answer), "題目無效");
-    if (q.answer === b.answer) t.score++;
-    t.index++;
+    const t = u.kanaTest;
+    const prior = b.prior || [];
+    assert(t && Array.isArray(prior) && prior.length < 50, "試卷已變更");
+    const steps = prior.concat([b]);
+    let score = t.score;
+    for (let i = 0; i < steps.length; i++) {
+      const q = t.questions[t.index + i], step = steps[i];
+      assert(q && step && q.id === step.id && q.options.includes(step.answer), "題目無效");
+      if (q.answer === step.answer) score++;
+    }
+    t.score = score;
+    t.index += steps.length;
     if (t.index === t.questions.length) {
       if (t.score >= Math.ceil(t.questions.length * 0.9)) {
         u.kanaPassed = true;
@@ -1463,6 +1637,7 @@ function dispatch(a, b, token) {
       u.battle = pack
         ? { ...pack, hp: max, max }
         : { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      if (kind === "小怪") u.lastPractice = u.battle.q.text;
       delete u.practicePack;
     }
   }
@@ -1480,7 +1655,7 @@ function dispatch(a, b, token) {
     // 前端只傳作答與已讀解析，題序、正誤、連擊及獎勵全部重新核對。
     if (b.resumeId) resumeReview(u, b.resumeId);
     const prior = b.prior ?? [];
-    assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
+    assert(Array.isArray(prior) && prior.length <= (u.battle && u.battle.level ? 39 : 8), "答題筆數錯誤");
     for (const step of prior) {
       resolveAnswer(u, step, result);
       assert(u.battle && result.wrong === (step.reviewed === true), "戰鬥進度已變更");
@@ -1585,6 +1760,20 @@ function dispatch(a, b, token) {
       "需要成年寵物及對應服裝",
     );
     p.wear = b.id;
+  }
+  if (a === "feedBatch") {
+    const feeds = b.feeds;
+    assert(Array.isArray(feeds) && feeds.length > 0 && feeds.length <= 12, "餵食數量錯誤");
+    const used = new Set();
+    for (const step of feeds) {
+      assert(step && Number.isInteger(step.index) && u.pets[step.index] &&
+        typeof step.uid === "string" && !used.has(step.uid) &&
+        u.bag.some(x => x.uid === step.uid && x.id === "food"), "請確認寵物及剩餘飼料");
+      used.add(step.uid);
+    }
+    u.bag = u.bag.filter(x => !used.has(x.uid));
+    for (const step of feeds) u.pets[step.index].feeds++;
+    u.feed += feeds.length;
   }
   if (a === "feed" || a === "dress") {
     let pet = u.pets[b.index],
@@ -1783,17 +1972,24 @@ function dispatch(a, b, token) {
   if (!u.battle && (u.learned || u.admin) && (
     a === "flee" || a === "answer" ||
     (a === "login" && !u.practicePack) || (a === "kanaAnswer" && !u.kanaTest)
-  )) u.practicePack = preparePractice(u);
+  )) u.practicePack = preparePractice(u, a !== "answer" && a !== "flee");
   if ((a === "login" && (!u.nextPractice ||
       JSON.stringify(u.nextPractice.indices) !== JSON.stringify(planLessons(u)))) ||
       a === "register" || a === "learn" ||
+      (a === "answer" && !u.battle && !u.nextPractice) ||
       (a === "kanaAnswer" && !u.kanaTest) ||
       (a === "state" && b.withLayout === true && u.nextPractice === undefined)) {
     u.nextPractice = nextPractice(u);
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
-  const view = state(u);
+  if (b.compact === true && (a === "feedBatch" || a === "buy"))
+    return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
+  const view = state(u, b.materialVersion);
+  if (b.playing === true) {
+    delete view.users;
+    delete view.extra;
+  }
   // 已載入的圖片只傳版本識別碼。不可改動 db.items，以免空值寫回商品表。
   if (Array.isArray(b.knownImages) && b.knownImages.length) {
     const known = new Set(b.knownImages);
@@ -1804,7 +2000,7 @@ function dispatch(a, b, token) {
       return copy;
     });
   }
-  return { ...view, ...managementView(u), ...result };
+  return { ...view, ...(b.playing === true ? {} : managementView(u)), ...result };
 }
 
 function resumeReview(u, id) {
@@ -1856,6 +2052,7 @@ function resolveAnswer(u, b, result) {
       if (u.bossWins == null) {
         u.bossWins = {};
       }
+      if (u.stageWins) u.stageWins[v.level] = true;
       u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
     }
     u.battle = null;
@@ -2119,6 +2316,23 @@ function manage(action, data, user) {
   const target = Object.hasOwn(db.users, data.name)
     ? db.users[data.name]
     : null;
+  if (action === "adminClearStudy") {
+    assert(target && (!target.admin || target === user) &&
+      data.confirmName === target.name, "請確認指定帳號");
+    target.learned = 0;
+    target.kanaExtra = 0;
+    target.kanaPassed = false;
+    target.stageWins = {};
+    target.studyEpoch = crypto.randomUUID();
+    for (const key of ["kanaBeforePass","kanaTest","battle","nextPractice","practicePack","lastPractice"])
+      delete target[key];
+    for (const [key, name] of sessions) {
+      if (name === target.name && target !== user) {
+        sessions.delete(key);
+        sessionExpiry.delete(key);
+      }
+    }
+  }
   if (["adminDisable", "adminEnable", "adminReset"].includes(action)) {
     assert(target && !target.admin, "只能操作一般玩家");
     if (action === "adminReset") {
@@ -2148,7 +2362,8 @@ function manage(action, data, user) {
       "教材格式錯誤",
     );
     if (db.notes == null) db.notes = {};
-    db.notes[data.index] = data.note;
+    db.notes[storedLesson(data.index)] = data.note;
+    db.bookVersion = (db.bookVersion || 0) + 1;
   }
   if (action === "adminBoss") {
     const { level, index, row } = data;
@@ -2287,7 +2502,7 @@ function saveQuestion(a, b) {
   );
   let q = {
     id: crypto.randomUUID(),
-    lesson: b.lesson,
+    lesson: storedLesson(b.lesson),
     prompt: b.prompt,
     answer: options[0],
     options,
@@ -2339,7 +2554,7 @@ function availableQuestions(user) {
   for (const q of db.extra)
     if (
       !q.disabled &&
-      q.lesson >= first && q.lesson < stop
+      lessonIndex(q.lesson) >= first && lessonIndex(q.lesson) < stop
     )
       pool.push({
         text: q.prompt,
@@ -2376,7 +2591,16 @@ function fillDeck(user, pool) {
       remaining.push(remaining.shift());
   }
   assert(remaining.length, "沒有可用題目");
-  battle.queue = remaining.slice(0, 8).map((q) => ({
+  // 首領題庫小，分輪洗牌。每一輪用盡再重排，跨輪避免相鄰重複。
+  if (battle.level) {
+    while (remaining.length < 40) {
+      const round = shuffle([...unique.values()]);
+      if (round.length > 1 && round[0].text === remaining[remaining.length - 1].text)
+        round.push(round.shift());
+      remaining.push(...round);
+    }
+  }
+  battle.queue = remaining.slice(0, battle.level ? 40 : 8).map((q) => ({
     ...q,
     id: crypto.randomUUID(),
     type: "choice",
@@ -2410,6 +2634,13 @@ function previewDeck(user) {
       item.lessonWord = match[1];
       item.explanation = q.explanation || "";
     }
+    // 僅限隨遊戲公開的內建例句。後台自訂題的正解不下傳。
+    if (battle.level && bossBank[battle.level].some(row =>
+      row[0] === q.text && row[1] === q.answer && row[5] === q.explanation &&
+      q.options.every(option => row.slice(1, 5).includes(option)))) {
+      item.example = q.text.replace("（　）", q.answer);
+      item.explanation = q.explanation;
+    }
     preview.push(item);
   }
   return preview;
@@ -2438,14 +2669,16 @@ function lessonChoices(key) {
 }
 
 // 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
-function preparePractice(user) {
+function preparePractice(user, prioritizeLesson) {
   const student = battleStudent(user);
   const pool = availableQuestions(student);
   if (!pool.length) return null;
-  const recent = student.kanaPassed || student.learned > 46
+  const recent = prioritizeLesson !== false && (student.kanaPassed || student.learned > 46)
     ? lessons[Math.max(46, student.learned - 1)] : null;
   const focus = q => recent && recent.pairs.some(pair => q.text.startsWith("「" + pair[0] + "」"));
-  const first = shuffle(pool.filter(focus))[0] || shuffle(pool)[0];
+  const previous = user.lastPractice;
+  const varied = pool.filter(q => q.text !== previous);
+  const first = shuffle(pool.filter(focus))[0] || shuffle(varied)[0] || shuffle(pool)[0];
   const q = { ...first, options: shuffle(first.options), id: crypto.randomUUID(), type: "choice" };
   const battle = { kind: "小怪", q, streak: 0 };
   prepareDeck({ ...student, battle }, pool);

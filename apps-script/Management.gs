@@ -4,6 +4,23 @@ function manage(action, data, user) {
   const target = Object.hasOwn(db.users, data.name)
     ? db.users[data.name]
     : null;
+  if (action === "adminClearStudy") {
+    assert(target && (!target.admin || target === user) &&
+      data.confirmName === target.name, "請確認指定帳號");
+    target.learned = 0;
+    target.kanaExtra = 0;
+    target.kanaPassed = false;
+    target.stageWins = {};
+    target.studyEpoch = crypto.randomUUID();
+    for (const key of ["kanaBeforePass","kanaTest","battle","nextPractice","practicePack","lastPractice"])
+      delete target[key];
+    for (const [key, name] of sessions) {
+      if (name === target.name && target !== user) {
+        sessions.delete(key);
+        sessionExpiry.delete(key);
+      }
+    }
+  }
   if (["adminDisable", "adminEnable", "adminReset"].includes(action)) {
     assert(target && !target.admin, "只能操作一般玩家");
     if (action === "adminReset") {
@@ -33,7 +50,8 @@ function manage(action, data, user) {
       "教材格式錯誤",
     );
     if (db.notes == null) db.notes = {};
-    db.notes[data.index] = data.note;
+    db.notes[storedLesson(data.index)] = data.note;
+    db.bookVersion = (db.bookVersion || 0) + 1;
   }
   if (action === "adminBoss") {
     const { level, index, row } = data;
@@ -172,7 +190,7 @@ function saveQuestion(a, b) {
   );
   let q = {
     id: crypto.randomUUID(),
-    lesson: b.lesson,
+    lesson: storedLesson(b.lesson),
     prompt: b.prompt,
     answer: options[0],
     options,

@@ -35,7 +35,7 @@ function availableQuestions(user) {
   for (const q of db.extra)
     if (
       !q.disabled &&
-      q.lesson >= first && q.lesson < stop
+      lessonIndex(q.lesson) >= first && lessonIndex(q.lesson) < stop
     )
       pool.push({
         text: q.prompt,
@@ -72,7 +72,16 @@ function fillDeck(user, pool) {
       remaining.push(remaining.shift());
   }
   assert(remaining.length, "沒有可用題目");
-  battle.queue = remaining.slice(0, 8).map((q) => ({
+  // 首領題庫小，分輪洗牌。每一輪用盡再重排，跨輪避免相鄰重複。
+  if (battle.level) {
+    while (remaining.length < 40) {
+      const round = shuffle([...unique.values()]);
+      if (round.length > 1 && round[0].text === remaining[remaining.length - 1].text)
+        round.push(round.shift());
+      remaining.push(...round);
+    }
+  }
+  battle.queue = remaining.slice(0, battle.level ? 40 : 8).map((q) => ({
     ...q,
     id: crypto.randomUUID(),
     type: "choice",
@@ -106,6 +115,13 @@ function previewDeck(user) {
       item.lessonWord = match[1];
       item.explanation = q.explanation || "";
     }
+    // 僅限隨遊戲公開的內建例句。後台自訂題的正解不下傳。
+    if (battle.level && bossBank[battle.level].some(row =>
+      row[0] === q.text && row[1] === q.answer && row[5] === q.explanation &&
+      q.options.every(option => row.slice(1, 5).includes(option)))) {
+      item.example = q.text.replace("（　）", q.answer);
+      item.explanation = q.explanation;
+    }
     preview.push(item);
   }
   return preview;
@@ -134,14 +150,16 @@ function lessonChoices(key) {
 }
 
 // 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
-function preparePractice(user) {
+function preparePractice(user, prioritizeLesson) {
   const student = battleStudent(user);
   const pool = availableQuestions(student);
   if (!pool.length) return null;
-  const recent = student.kanaPassed || student.learned > 46
+  const recent = prioritizeLesson !== false && (student.kanaPassed || student.learned > 46)
     ? lessons[Math.max(46, student.learned - 1)] : null;
   const focus = q => recent && recent.pairs.some(pair => q.text.startsWith("「" + pair[0] + "」"));
-  const first = shuffle(pool.filter(focus))[0] || shuffle(pool)[0];
+  const previous = user.lastPractice;
+  const varied = pool.filter(q => q.text !== previous);
+  const first = shuffle(pool.filter(focus))[0] || shuffle(varied)[0] || shuffle(pool)[0];
   const q = { ...first, options: shuffle(first.options), id: crypto.randomUUID(), type: "choice" };
   const battle = { kind: "小怪", q, streak: 0 };
   prepareDeck({ ...student, battle }, pool);

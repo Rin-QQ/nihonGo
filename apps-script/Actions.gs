@@ -132,11 +132,18 @@ function dispatch(a, b, token) {
     u.kanaTest = { index: 0, score: 0, questions: graduationQuestions() };
   }
   if (a === "kanaAnswer") {
-    let t = u.kanaTest,
-      q = t?.questions[t.index];
-    assert(q && q.id === b.id && q.options.includes(b.answer), "題目無效");
-    if (q.answer === b.answer) t.score++;
-    t.index++;
+    const t = u.kanaTest;
+    const prior = b.prior || [];
+    assert(t && Array.isArray(prior) && prior.length < 50, "試卷已變更");
+    const steps = prior.concat([b]);
+    let score = t.score;
+    for (let i = 0; i < steps.length; i++) {
+      const q = t.questions[t.index + i], step = steps[i];
+      assert(q && step && q.id === step.id && q.options.includes(step.answer), "題目無效");
+      if (q.answer === step.answer) score++;
+    }
+    t.score = score;
+    t.index += steps.length;
     if (t.index === t.questions.length) {
       if (t.score >= Math.ceil(t.questions.length * 0.9)) {
         u.kanaPassed = true;
@@ -190,6 +197,7 @@ function dispatch(a, b, token) {
       u.battle = pack
         ? { ...pack, hp: max, max }
         : { kind, hp: max, max, streak: 0, q: question(battleStudent(u)) };
+      if (kind === "小怪") u.lastPractice = u.battle.q.text;
       delete u.practicePack;
     }
   }
@@ -207,7 +215,7 @@ function dispatch(a, b, token) {
     // 前端只傳作答與已讀解析，題序、正誤、連擊及獎勵全部重新核對。
     if (b.resumeId) resumeReview(u, b.resumeId);
     const prior = b.prior ?? [];
-    assert(Array.isArray(prior) && prior.length <= 8, "答題筆數錯誤");
+    assert(Array.isArray(prior) && prior.length <= (u.battle && u.battle.level ? 39 : 8), "答題筆數錯誤");
     for (const step of prior) {
       resolveAnswer(u, step, result);
       assert(u.battle && result.wrong === (step.reviewed === true), "戰鬥進度已變更");
@@ -312,6 +320,20 @@ function dispatch(a, b, token) {
       "需要成年寵物及對應服裝",
     );
     p.wear = b.id;
+  }
+  if (a === "feedBatch") {
+    const feeds = b.feeds;
+    assert(Array.isArray(feeds) && feeds.length > 0 && feeds.length <= 12, "餵食數量錯誤");
+    const used = new Set();
+    for (const step of feeds) {
+      assert(step && Number.isInteger(step.index) && u.pets[step.index] &&
+        typeof step.uid === "string" && !used.has(step.uid) &&
+        u.bag.some(x => x.uid === step.uid && x.id === "food"), "請確認寵物及剩餘飼料");
+      used.add(step.uid);
+    }
+    u.bag = u.bag.filter(x => !used.has(x.uid));
+    for (const step of feeds) u.pets[step.index].feeds++;
+    u.feed += feeds.length;
   }
   if (a === "feed" || a === "dress") {
     let pet = u.pets[b.index],
@@ -510,17 +532,24 @@ function dispatch(a, b, token) {
   if (!u.battle && (u.learned || u.admin) && (
     a === "flee" || a === "answer" ||
     (a === "login" && !u.practicePack) || (a === "kanaAnswer" && !u.kanaTest)
-  )) u.practicePack = preparePractice(u);
+  )) u.practicePack = preparePractice(u, a !== "answer" && a !== "flee");
   if ((a === "login" && (!u.nextPractice ||
       JSON.stringify(u.nextPractice.indices) !== JSON.stringify(planLessons(u)))) ||
       a === "register" || a === "learn" ||
+      (a === "answer" && !u.battle && !u.nextPractice) ||
       (a === "kanaAnswer" && !u.kanaTest) ||
       (a === "state" && b.withLayout === true && u.nextPractice === undefined)) {
     u.nextPractice = nextPractice(u);
   }
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (a === "state" && b.withLayout === true) result.liveLayout = layoutData.live;
-  const view = state(u);
+  if (b.compact === true && (a === "feedBatch" || a === "buy"))
+    return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
+  const view = state(u, b.materialVersion);
+  if (b.playing === true) {
+    delete view.users;
+    delete view.extra;
+  }
   // 已載入的圖片只傳版本識別碼。不可改動 db.items，以免空值寫回商品表。
   if (Array.isArray(b.knownImages) && b.knownImages.length) {
     const known = new Set(b.knownImages);
@@ -531,7 +560,7 @@ function dispatch(a, b, token) {
       return copy;
     });
   }
-  return { ...view, ...managementView(u), ...result };
+  return { ...view, ...(b.playing === true ? {} : managementView(u)), ...result };
 }
 
 function resumeReview(u, id) {
@@ -583,6 +612,7 @@ function resolveAnswer(u, b, result) {
       if (u.bossWins == null) {
         u.bossWins = {};
       }
+      if (u.stageWins) u.stageWins[v.level] = true;
       u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
     }
     u.battle = null;

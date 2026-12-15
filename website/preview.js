@@ -1,4 +1,5 @@
-﻿// 暫存本次對話與連續答題。只預覽已下載的教材，不發放任何獎勵。
+﻿const pendingKana = [];
+// 暫存本次對話與連續答題。只預覽已下載的教材，不發放任何獎勵。
 const pendingLessons = [];
 const pendingAnswers = [];
 let resumeId = "";
@@ -25,6 +26,10 @@ function rememberChecked(q, checked) {
 function cachedSolution(battle) {
   const q = battle.preview?.[0];
   if (!q || q.id !== battle.q.id) return null;
+  if (battle.level && q.example) {
+    const answer = q.options.find(o => q.text.replace("（　）", o) === q.example);
+    if (answer) return { answer, explanation: q.explanation };
+  }
   if (lessonSource !== S.lessons) {
     lessonSource = S.lessons;
     lessonPairs = new Map(S.lessons.flatMap((l) => l.pairs));
@@ -82,6 +87,7 @@ function previewAnswer(data) {
     data.id !== battle.q.id
   )
     return false;
+  if (pendingAnswers.length >= (battle.level ? 39 : 8)) return false;
   const solution = cachedSolution(battle);
   if (!solution) return false;
   if (solution.answer !== data.answer) {
@@ -145,13 +151,17 @@ function refreshDialogue() {
 }
 
 function clearPreviews() {
-  pendingLessons.length = pendingAnswers.length = 0;
+  pendingLessons.length = pendingAnswers.length = pendingKana.length = 0;
   resumeId = "";
   checkedAnswers.clear();
 }
 
 // 中途使用道具或切換至其他交易時，先保存已操作的部分。
 async function flushPreviews(action) {
+  if (pendingKana.length && action !== "kanaAnswer" && action !== "kanaStart") {
+    S = await api("kanaAnswer", { ...pendingKana.at(-1), prior: pendingKana.slice(0,-1) });
+    pendingKana.length = 0;
+  }
   if (pendingLessons.length && action !== "learn") {
     const indices = pendingLessons.slice();
     S = await api("learn", { indices });
@@ -179,6 +189,7 @@ async function flushPreviews(action) {
 
 window.addEventListener("beforeunload", (event) => {
   if (
+    pendingKana.length ||
     pendingLessons.length ||
     pendingAnswers.length ||
     resumeId ||
@@ -212,6 +223,7 @@ function openPreparedMonster(preview, saved) {
       }
       return false;
     }
+    if (!S.battle && escapeSave) return false;
     const live = server.battle;
     if (!live || live.q.id !== firstId || live.max !== max ||
         ["damage","triple","five"].some(k => S.rules[k] !== server.rules[k])) {
@@ -225,6 +237,7 @@ function openPreparedMonster(preview, saved) {
     if (pendingAnswers.length) S.battle = projected;
     return true;
   }).catch(async err => {
+    if (escapeSave && !S.battle) return false;
     clearPreviews();
     S.battle = null;
     try { S = await api("state"); } catch {}

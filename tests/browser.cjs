@@ -400,16 +400,29 @@ async function test() {
     "API delta",
     requests.length - before,
   );
+  await page.waitForSelector('.hero-select img[src*="hero-1-front"]');
+  for (const i of [0,1]) {
+    await click(".hero-select");
+    await page.locator('[data-action=look]').nth(i).click();
+    await page.waitForFunction(i=>S.look.hero===String(i) && !busy && document.querySelector(".hero-select img").src.endsWith("hero-"+i+"-front"),i);
+  }
+  await click(".travel-hint");
+  await click('[data-warp="home"]');
   await click("[data-overlay=kana]");
   assert.equal(await page.locator(".kana-review button").count(), 107);
   await page.locator(".kana-review summary").last().click();
   await page.screenshot({ path: ".local-review.png" });
   await click("[data-action=kanaStart]");
   await page.waitForSelector("[data-action=kanaAnswer]");
+  const kanaCalls=requests.length;
+  await page.evaluate(()=>localStorage.delay="1400");
   await click("[data-action=kanaAnswer]");
   await page.waitForFunction(
     () => document.querySelector(".kana-count")?.textContent === "2/50",
   );
+  assert.equal(requests.length,kanaCalls);
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  console.log("PASS kana advance without network");
   page.once("dialog", (d) => d.dismiss());
   await click("[data-action=kanaStart]");
   assert.equal(await page.locator(".kana-count").innerText(), "2/50");
@@ -480,6 +493,14 @@ async function test() {
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing"),
   );
+  await click(".travel-hint");
+  await click('[data-warp="0"]');
+  assert.ok(await page.evaluate(()=>replay===0 && position===route.events[0].x && S.learned===5));
+  await click("[data-replay]");
+  await click(".travel-hint");
+  await click('[data-warp="latest"]');
+  assert.ok(await page.evaluate(()=>position===route.farthest && S.learned===5));
+  console.log("PASS journey warp and study unchanged");
   await click(".return-home");
   await checkIdleHero();
   await page.waitForSelector("#room");
@@ -661,6 +682,7 @@ async function test() {
       ),
     );
   const beforeReview = await battleBounds();
+  const bossCalls=requests.length;
   // 隔離題庫的固定干擾項，讓未完成首領戰停在錯題解析。
   await page
     .locator("[data-action=answer]")
@@ -668,6 +690,7 @@ async function test() {
     .first()
     .click();
   await page.waitForSelector("[data-next-question]");
+  assert.equal(requests.length,bossCalls);
   assert.deepEqual(await battleBounds(), beforeReview);
   await page.screenshot({ path: ".local-wrong.png" });
   await page.reload();
@@ -691,7 +714,11 @@ async function test() {
   await page.waitForSelector(".walker");
   await page.keyboard.up("ArrowRight");
   await page.waitForSelector("[data-next-question]");
+  await page.evaluate(()=>localStorage.delay="1600");
   await click("[data-action=flee]");
+  assert.ok(await page.evaluate(()=>!!escapeSave && !S.battle && !busy && encounter==="walk"));
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  console.log("PASS immediate flee before save");
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing"),
   );
@@ -804,7 +831,19 @@ async function test() {
     await img.decode();
     return img.src.startsWith("data:image/webp;base64,") && img.src.length <= 32000;
   }));
+  const toggle = '[data-product-toggle="upload-test"]';
+  page.once("dialog", d=>d.accept());
+  await click(toggle);
+  await page.waitForSelector(toggle+'[data-restore="1"]');
+  await page.reload();
+  await page.waitForSelector(toggle+'[data-restore="1"]');
+  assert.match(await page.locator("article:has([data-item=upload-test])").innerText(),/已下架/);
+  page.once("dialog",d=>d.accept());
+  await click(toggle);
+  await page.waitForSelector(toggle+'[data-restore="0"]');
+  console.log("PASS journey relisting");
   await click('a[href="game.html"]');
+  await page.waitForFunction(()=>window.gameVerified);
   await click("[data-overlay=shop]");
   await page.waitForSelector(".shop-scroll section");
   const food = '[data-action=buy][data-args*=food]';
@@ -813,8 +852,7 @@ async function test() {
     localStorage.delay="600";
     return [S.coins,S.bag.length];
   });
-  await click(food);
-  await click(food);
+  await page.locator(food).dblclick();
   assert.equal(await page.locator(food).textContent(),"已送出 ×2");
   await page.waitForFunction(()=>shopOrders.length===0);
   assert.deepEqual(await page.evaluate(()=>[S.coins,S.bag.length]),[beforeBuy[0]-40,beforeBuy[1]+2]);
@@ -826,6 +864,25 @@ async function test() {
   console.log("PASS queued purchases and failed purchase rollback");
   await page.locator(".shop-scroll section").filter({hasText:"圖片測試"}).locator("img").evaluate(img=>img.decode());
   console.log("PASS food and uploaded product in shop");
+  await click(food);
+  await page.waitForFunction(()=>!inventoryPending());
+  await click("[data-close-overlay]");
+  await click(".companion");
+  const progress=await page.evaluate(()=>{
+    localStorage.delay="900";
+    const btn=document.querySelectorAll("[data-action=feed]")[1];
+    const marks=[];
+    for (let i=0;i<3;i++) {
+      btn.click();
+      marks.push(document.querySelector('[data-growth="1"]').textContent);
+    }
+    return marks;
+  });
+  assert.deepEqual(progress,["幼體 · 成長 1/3","幼體 · 成長 2/3","長大中 ✨"]);
+  await page.waitForFunction(()=>S.pets[1].feeds===3 && !inventoryPending());
+  assert.equal(requests.filter(a=>a==="feedBatch").length,1);
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  console.log("PASS immediate growth",progress);
   await page.keyboard.press("Control+Shift+m");
   await page.waitForSelector("[data-item=upload-test]");
   await click("[data-tab=accounts]");
@@ -835,6 +892,12 @@ async function test() {
   page.once("dialog", (d) => d.accept());
   await click("#adjust button");
   await page.getByText("玩家資料已更新", { exact: true }).waitFor();
+  const targetBalance=await page.evaluate(()=>S.accounts.find(u=>u.name==="tester").coins);
+  page.once("dialog", async d=>{page.once("dialog",confirm=>confirm.accept());await d.accept("tester")});
+  await click('[data-manage=adminClearStudy][data-name=tester]');
+  await page.waitForFunction(()=>S.accounts.find(u=>u.name==="tester").learned===0);
+  assert.equal(await page.evaluate(()=>S.accounts.find(u=>u.name==="tester").coins),targetBalance);
+  console.log("PASS journey admin learning reset");
   await click("[data-tab=questions]");
   await page.waitForSelector("#question");
   const courses = await page

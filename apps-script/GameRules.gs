@@ -1,4 +1,5 @@
-function state(u) {
+function state(u, cachedVersion) {
+  const materialVersion = "village1-" + (db.bookVersion || "");
   return {
     name: u.name,
     rules: rules(),
@@ -9,9 +10,15 @@ function state(u) {
     learned: u.learned,
     kanaBeforePass: u.kanaBeforePass,
     kanaPassed: !!u.kanaPassed,
+    studyEpoch: u.studyEpoch || "",
+    requiredBoss: requiredBoss(u),
+    stageWins: u.stageWins || u.bossWins || {},
     kanaTest: u.kanaTest && {
       index: u.kanaTest.index,
       total: u.kanaTest.questions.length,
+      preview: u.kanaTest.questions.slice(u.kanaTest.index).map(q => ({
+        id: q.id, text: q.text, options: q.options
+      })),
       score: u.kanaTest.score,
       q: (({ text, options, id }) => ({ text, options, id }))(
         u.kanaTest.questions[u.kanaTest.index],
@@ -50,12 +57,14 @@ function state(u) {
     lessonPlan: planLessons(u),
     kanaExtra: u.kanaExtra || 0,
     kanaTotal: 46 + supplement.length,
-    lessons: [...lessons, ...supplement].map((l, i) => ({
+    materialVersion,
+    lessons: cachedVersion === materialVersion ? undefined : [...lessons, ...supplement].map((l, i) => ({
       ...l,
-      note: db.notes?.[i] || "",
+      level: lessonLevel(i),
+      note: db.notes?.[storedLesson(i)] || "",
     })),
     users: u.admin ? Object.keys(db.users) : undefined,
-    extra: u.admin ? db.extra : undefined,
+    extra: u.admin ? db.extra.map(q => ({ ...q, lesson:lessonIndex(q.lesson) })) : undefined,
   };
 }
 function shuffle(a) {
@@ -351,8 +360,8 @@ function makeQuestion(u) {
   let extra = db.extra.filter(
     (q) =>
       !q.disabled &&
-      q.lesson < u.learned &&
-      (u.learned <= 46 || q.lesson >= 46) &&
+      lessonIndex(q.lesson) < u.learned &&
+      (u.learned <= 46 || lessonIndex(q.lesson) >= 46) &&
       Array.isArray(q.options) &&
       q.options.length === 4 &&
       new Set(q.options).size === 4 &&

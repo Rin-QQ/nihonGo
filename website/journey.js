@@ -1,0 +1,174 @@
+// 教材已隨狀態下載，依實際選項核對同音字。無法唯一判斷時交回伺服器。
+function kanaSolution(q, lessons) {
+  const pairs = new Map(lessons.filter(l => l.origins || l.tip).flatMap(l => l.pairs));
+  if (q.text.includes("（　）")) {
+    const line = q.text.split("　空格")[0];
+    for (const script of [0,1]) {
+      const chars = lessons.slice(0,46).map(l => l.pairs[script][0]).join("");
+      const answer = q.options.find(o => chars.includes(line.replace("（　）", o)));
+      if (answer) return answer;
+    }
+  }
+  const key = q.text.split(" 的")[0];
+  if (pairs.has(key) && q.options.includes(pairs.get(key))) return pairs.get(key);
+  const matches = q.options.filter(o => pairs.get(o) === key);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function previewKana(data) {
+  const t = S.kanaTest;
+  if (!t || data.id !== t.q.id) return false;
+  if (pendingKana.length) data.prior = pendingKana.slice();
+  const answer = t.preview?.[0]?.id === data.id && kanaSolution(t.q,S.lessons);
+  if (!answer) return false;
+  const correct = data.answer === answer;
+  const msg = correct ? "答對了！" : "正解是 " + answer;
+  if (!t.preview[1]) {
+    const choices = document.querySelector(".kana-challenge-content .choices");
+    if (choices) choices.textContent = msg;
+    return false;
+  }
+  pendingKana.push({id:data.id,answer:data.answer});
+  if (correct) t.score++;
+  t.index++;
+  t.preview.shift();
+  t.q = t.preview[0];
+  feedback = "五十音挑戰：" + msg;
+  const panel = document.querySelector(".kana-challenge-content");
+  if (panel) panel.outerHTML = kanaPanel();
+  else render();
+  return true;
+}
+
+// 分頁重載時僅重送原題號與作答。若伺服器已收件或重設，直接捨棄舊紀錄。
+window.addEventListener("pagehide", () => {
+  if (!S || (!pendingKana.length && !pendingAnswers.length)) return;
+  try {
+    sessionStorage.setItem("nihongo.quiz:" + S.name, JSON.stringify({
+      kana:pendingKana, battle:pendingAnswers, resumeId
+    }));
+  } catch {}
+});
+async function restoreChallenge(v) {
+  const key = "nihongo.quiz:" + v.name;
+  try {
+    const record = JSON.parse(sessionStorage.getItem(key));
+    if (!record) return v;
+    sessionStorage.removeItem(key);
+    for (const [a, list, id] of [
+      ["kanaAnswer",record.kana,v.kanaTest?.q.id],
+      ["answer",record.battle,v.battle?.q.id]
+    ]) {
+      if (id && list?.length && list[0].id === id)
+        v = await api(a,{...list.at(-1),prior:list.slice(0,-1),resumeId:record.resumeId});
+    }
+  } catch { $("#notice").textContent = "請依最新進度繼續挑戰"; }
+  return v;
+}
+
+function leaveBattle() {
+  const previous = S.battle, event = current;
+  const opening = openingMonster;
+  if (event) {
+    event.fled = true;
+    const recorded = route.events.find(e => e.id === event.id);
+    if (recorded) recorded.fled = true;
+  }
+  current = null;
+  S.battle = null;
+  pendingAnswers.length = 0;
+  resumeId = feedback = wrongFeedback = "";
+  encounter = "walk";
+  keys.clear();
+  saveRoute();
+  render();
+  if (!previous) return;
+  const previousSave = escapeSave;
+  escapeSave = (async () => {
+    try {
+      if (previousSave) await previousSave;
+      if (opening) await opening;
+      if (inventoryPending()) await inventoryTail;
+      const v = await cloudApi("flee");
+      S.practice = v.practice;
+    } catch (err) {
+      try {
+        const server = await cloudApi("state");
+        S.battle = server.battle;
+        S.practice = server.practice;
+      } catch { S.battle = previous; }
+      if (S.battle) {
+        current = event;
+        if (event) {
+          delete event.fled;
+          const recorded = route.events.find(e => e.id === event.id);
+          if (recorded) delete recorded.fled;
+        }
+        encounter = "monster";
+        render();
+        $("#notice").textContent = err.message;
+      }
+    } finally { escapeSave = null; }
+  })();
+}
+
+function routeLabel() {
+  const meters = Math.floor(position / 10);
+  const location = route.events.findLast(e => e.x <= position && e.lessons?.length);
+  const lesson = location && S.lessons[location.lessons[0]];
+  return "⌖ " + meters + " m · " + (lesson?.level || (S.kanaPassed ? "N5" : "新手村")) +
+    " · " + (lesson?.title || "起點") + " ｜ 定位";
+}
+function learnedCourse(i) {
+  const l = S.lessons[i];
+  if (!l) return false;
+  if (l.origins) return i < (S.kanaBeforePass ?? S.learned);
+  if (l.tip) return i < S.lessons.length - (S.kanaTotal - 46) + S.kanaExtra;
+  return S.kanaPassed && i < S.learned;
+}
+function routePanel() {
+  const rows = new Map();
+  for (const event of route.events) {
+    for (const i of event.lessons || []) rows.set(i, event.x);
+  }
+  const stops = new Map();
+  for (const [i, lesson] of S.lessons.entries()) {
+    if (!learnedCourse(i)) continue;
+    const level = lesson.level || "新手村";
+    if (!stops.has(level)) stops.set(level,[]);
+    const meter = rows.has(i) ? Math.floor(rows.get(i) / 10) + " m" : "複習";
+    stops.get(level).push('<button data-warp="'+i+'">'+meter+" · "+E(lesson.title)+"</button>");
+  }
+  const stage = S.requiredBoss ? "下一關 · "+E(S.requiredBoss)+" BOSS" :
+    S.nextLesson != null ? "下一課 · "+E(S.lessons[S.nextLesson].title) :
+    S.kanaPassed ? "已完成目前教材" : "五十音畢業挑戰";
+  return '<h1>冒險足跡</h1><p>A / D 或 ← / → 移動，點選學過的課程即可複習。</p><p>'+stage+'</p><button data-warp="home">回到起點</button> '+
+    '<button data-warp="latest">回到最遠足跡</button>'+
+    [...stops].map(([level,buttons])=>'<h2>'+E(level)+' · '+buttons.length+' 課</h2><div class="waypoints">'+buttons.join("")+'</div>').join("");
+}
+function warpTo(value) {
+  if (overlay !== "journey" || S.battle || busy || pendingLessons.length || encounter === "npc") return;
+  const index = Number(value);
+  if (Number.isInteger(index) && !learnedCourse(index)) return;
+  const point = route.events.find(e => e.lessons?.includes(index));
+  position = value === "home" ? 0 : value === "latest" ? route.farthest || 0 : point?.x ?? position;
+  camera = position - heroScreen * innerWidth / 100;
+  current = null;
+  replay = -1;
+  encounter = "walk";
+  if (Number.isInteger(index)) {
+    current = { id: "review-"+index, x:position, type:"npc", skin:point?.skin ?? S.lessons[index].villager ?? 7, lessons:[index] };
+    replay = 0;
+    turnKey = "";
+    encounter = "npc";
+  }
+  overlay = "";
+  keys.clear();
+  saveRoute();
+  render();
+}
+
+function kanaPanel() {
+    let t = S.kanaTest;
+    return `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p>目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
+  }
