@@ -483,6 +483,10 @@
     }
     return frames.get(key);
   }
+  window.warmHero = hero => {
+    heroSheet(hero);
+    for (let row = 0; row < 4; row++) heroFrame([hero,row,0].join("-"));
+  };
   function animate(t) {
     let w = document.querySelector(".walker,.room-person");
     if (w && S && (!active || preview)) {
@@ -498,21 +502,17 @@
       const f = direction < 0 ? 0 : 1 + Math.floor(walkPhase * 12),
         key = [i, direction < 0 ? row : direction, f].join("-"),
         pose = f ? stridePose(i, direction, f - 1) : { row, col: 0 },
-        im = heroFrame([i, pose.row, pose.col].join("-"));
-      if (im?.complete && im.naturalWidth) {
+        sheet = heroSheet(i),
+        hd = sheet.complete && sheet.naturalWidth === cols * 560 && sheet.naturalHeight === 3072,
+        im = !hd && heroFrame([i, pose.row, pose.col].join("-"));
+      if (hd || (im?.complete && im.naturalWidth)) {
         let sp = w.querySelector(".sprite");
         if (!sp) {
           sp = document.createElement("span");
           sp.className = "sprite";
           w.append(sp);
         }
-        const sheet = heroSheet(i);
-        // 瀏覽器可先讀到 PNG 尺寸，此時 drawImage 仍可能畫出透明空格。
-        // 先畫已載完的原始影格，圖集完整載入後即使站著不動也會重畫。
-        const hd =
-          sheet.complete &&
-          sheet.naturalWidth === cols * 560 &&
-          sheet.naturalHeight === 3072;
+
         if (sp.dataset.frame !== key || sp.dataset.hd !== String(hd)) {
           let frame = sp.firstElementChild;
           if (!frame) {

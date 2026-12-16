@@ -1,5 +1,5 @@
 function state(u, cachedVersion) {
-  const materialVersion = "village1-" + (db.bookVersion || "");
+  const materialVersion = "village2-" + (db.bookVersion || "");
   return {
     name: u.name,
     rules: rules(),

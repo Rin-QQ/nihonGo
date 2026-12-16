@@ -1,8 +1,49 @@
 // 背包交易依序提交。飼料以 UID 預留，交易成功前不改玩家的正式數值。
-const reservedFood = new Map();
+const reservedFood = new Map(), pendingSales = new Set();
+let pendingLook = null;
+function queueLocalAction(action, data) {
+  if (busy) return;
+  if (action === "look") {
+    if (!pendingLook) confirmedLook = S.look;
+    pendingLook = data;
+    S.look = data;
+    window.warmHero?.(Number(data.hero));
+    if (overlay === "hero") overlay = "";
+  } else {
+    const x = S.bag.find(x=>x.uid === data.uid);
+    if (!x || x.fixed || reservedFood.has(x.uid) || pendingSales.has(x.uid)) return;
+    pendingSales.add(x.uid);
+  }
+  enqueueInventory({action,data});
+  render();
+}
+let confirmedLook;
+async function settleLocalAction({action,data}) {
+  if (action === "look" && pendingLook !== data) return;
+  let result;
+  try {
+    result = await cloudApi(action,{...data,compact:true});
+    if (action === "look") confirmedLook = result.look;
+  } catch (err) {
+    try { result = await cloudApi("state"); } catch {}
+    $("#notice").textContent = err.message;
+  }
+  if (action === "look") {
+    if (pendingLook !== data) return;
+    pendingLook = null;
+    S.look = result?.look || confirmedLook;
+    if (S.look.hero !== data.hero || S.look.clothes !== data.clothes) render();
+  } else {
+    pendingSales.delete(data.uid);
+    if (result) Object.assign(S,{coins:result.coins,bag:result.bag,room:result.room});
+    if (overlay === "bag" || page === "bag" || page === "home") render();
+    refreshPurchases();
+  }
+  try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}
+}
 let inventoryTail = Promise.resolve(), lastFeedBatch;
 function inventoryPending() {
-  return shopOrders.length || reservedFood.size;
+  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook);
 }
 function previewFeeds(index) {
   let n = S.pets[index].feeds;
@@ -17,7 +58,7 @@ function growthLabel(p,index) {
 function queueFeed(index,uid) {
   const p = S.pets[index];
   if (busy || !p || (p.feeds < S.rules.growth && previewFeeds(index) >= S.rules.growth)) return;
-  const food = S.bag.find(x => x.id === "food" && (!uid || uid === x.uid) && !reservedFood.has(x.uid));
+  const food = S.bag.find(x => x.id === "food" && !pendingSales.has(x.uid) && (!uid || uid === x.uid) && !reservedFood.has(x.uid));
   if (!food) {
     $("#notice").textContent = "飼料用完了，去小閃商店補充吧！";
     return;
@@ -58,10 +99,11 @@ function enqueueInventory(job) {
     foodBatch = job;
     lastFeedBatch = null;
   } else foodBatch = null;
-  if (job.action === "buy") lastFeedBatch = null;
+  if (job.action !== "feedBatch") lastFeedBatch = null;
   inventoryTail = inventoryTail.then(() => settleInventory(job));
 }
 async function settleInventory(job) {
+  if (job.data) return settleLocalAction(job);
   const {action, order, feeds} = job;
   if (action === "buyFoodBatch") {
     const until = performance.now() + 1500;

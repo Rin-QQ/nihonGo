@@ -179,7 +179,7 @@ function tick(t) {
   requestAnimationFrame(tick);
   let dt = Math.min(50, t - prev || 0);
   prev = t;
-  if (!window.layoutEditing && S && !overlay && (!busy || savingLesson)) {
+  if (!window.layoutEditing && S && window.gameVerified && !overlay && (!busy || savingLesson)) {
     let dir =
         Number(keys.has("ArrowRight") || keys.has("KeyD")) -
         Number(keys.has("ArrowLeft") || keys.has("KeyA")),
@@ -289,7 +289,9 @@ function tick(t) {
           ((old < e.x && position >= e.x) || (old > e.x && position <= e.x)) &&
           monsterReady(e, Date.now()),
       );
-      if (hit) {
+      if (hit && savingLesson && hit.type === "npc" && !hit.lessons?.length) {
+          position = old;
+        } else if (hit) {
         // 舊路線可能還留著沒有課程的催考村民。
         if (finished && hit.type === "npc" && !hit.lessons?.length) {
           hit.type = "monster";

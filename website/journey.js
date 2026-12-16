@@ -25,7 +25,10 @@ function previewKana(data) {
   const msg = correct ? "答對了！" : "正解是 " + answer;
   if (!t.preview[1]) {
     const choices = document.querySelector(".kana-challenge-content .choices");
-    if (choices) choices.textContent = msg;
+    const score = t.score + Number(correct);
+    const count = document.querySelector(".kana-score");
+    if (count) count.textContent = score === t.total ? "全部正確！" : "答對 " + score + " 題";
+    if (choices) choices.textContent = score === t.total ? "" : msg;
     return false;
   }
   pendingKana.push({id:data.id,answer:data.answer});
@@ -147,15 +150,29 @@ function reviewStops(start) {
   }
   return stops;
 }
+function rememberMeeting(index, variant = 0) {
+  const meetings = {
+    51: [["川に着きましたね。","我們散步到河邊了。"],["公園に着きましたね。","我們走到公園了。"],["映画、楽しかったですね。","剛剛一起看的電影真有趣。"]],
+    52: [["九時ですね。木の下で少し休みましょう。","九點了，我們在樹下休息一下吧。"],["十時ぴったりですね。駅の前で会えてよかったです。","剛好十點，很高興在車站前見到你。"],["午後二時ですね。お店の前で待っていました。","下午兩點了，我在店門口等你呢。"]],
+    59: [["ちょうど九時です。駅の前で会えましたね。","剛好九點，我們在車站前碰面了。"]],
+    63: [["九時ですね。二人そろったので、出発しましょう。","九點了，兩個人都到了，出發吧。"],["正午ですね。東口の時計の下で会えましたね。","正好中午，我們在東出口的鐘下碰面了。"],["あ、友達が来ましたよ。","啊，朋友到了！"]],
+    66: [["傘を返してくれてありがとう。","謝謝你把傘還給我。"],["ノートを返してくれてありがとう。","謝謝你把筆記本還給我。"]],
+    72: [["海に着きましたよ。","我們搭車到海邊了。"]],
+    70: [["二時ですね。図書館に着きましたよ。","兩點了，我們到圖書館了。"]]
+  };
+  route.meeting = meetings[index]?.[variant] ? {next:index+1,line:meetings[index][variant]} : null;
+}
 function enterVillage(npc) {
   turnKey = "";
   const i = npc.lessons?.[0] ?? S.nextLesson;
   if (i == null || !n5Topics[i-46]) return;
+  npc.skin = S.lessons[i].villager;
+  npc.arrival = route.meeting?.next === i ? route.meeting.line : null;
   route.visits ??= {};
   const visit = route.visits[i] ?? (learnedCourse(i) ? 1 : 0);
   npc.variant = visit % 3;
   route.visits[i] = visit + 1;
-  route.topic = {index:i,variant:npc.variant};
+  route.topic = {index:i,variant:npc.variant,review:!!npc.lessons?.length};
 }
 function routeLabel() {
   const meters = Math.floor(position / 10);
@@ -201,6 +218,7 @@ function warpTo(value) {
   if (Number.isInteger(index) && !learnedCourse(index)) return;
   delete route.reviewStops;
   delete route.topic;
+  delete route.meeting;
   if (Number.isInteger(index)) route.reviewStops = reviewStops(index);
   const point = route.reviewStops?.[0];
   position = value === "home" ? 0 : value === "latest" ? route.farthest || 0 : point?.x ?? position;
@@ -222,5 +240,5 @@ function warpTo(value) {
 
 function kanaPanel() {
     let t = S.kanaTest;
-    return `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p>目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
+    return `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p class="kana-score">目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
   }

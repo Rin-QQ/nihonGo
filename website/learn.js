@@ -73,8 +73,8 @@ function lessonTurn() {
     ];
   if (lines && turn === 0 && lesson.villager) {
     const intro = villageIntro(index, alternate ? null : current, jp, zh);
-    jp = intro.jp;
-    zh = intro.zh;
+    jp = current?.arrival ? current.arrival[0] + jp.replace(/^(こんにちは|おはようございます|おはよう|こんばんは)[。！]?/,"") : intro.jp;
+    zh = current?.arrival ? current.arrival[1] + zh.replace(/^(你好|早安|晚上好)[。，！]?/,"") : intro.zh;
     if (intro.bubble) bubble = intro.bubble;
     if (intro.tip) tip = intro.tip;
   }
@@ -122,7 +122,7 @@ document.addEventListener("click", (e) => {
     asking = !asking;
     refreshDialogue();
   }
-  if (e.target.closest("[data-next-line]") && !lessonTurn()?.last) {
+  if (encounter === "npc" && e.detail <= 1 && e.target.closest("[data-next-line]") && !lessonTurn()?.last) {
     turn++;
     asking = false;
     refreshDialogue();

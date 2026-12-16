@@ -5,12 +5,13 @@ function topicQuestions(index) {
   const questions = [];
   topic.pairs.forEach((pair, k) => {
     for (let side = 0; side < 2; side++) {
-      const answer = pair[1-side];
-      const others = topic.pairs.filter((p,i) => i !== k).map(p => p[1-side]);
+      const answer = n5Answer(pair,side);
+      const reading = readingGroups[pair[0]];
+      const others = (reading || choiceGroups[pair[0]]).filter(p=>p[0]!==pair[0]).map(p=>p[1-side]).filter(x=>x!==answer);
       questions.push({
-        text: topic.theme + " · 「" + pair[side] + "」的" + (side ? "日文" : "中文意思") + "是？",
-        answer, options: [answer, ...shuffle(others).slice(0,3)],
-        explanation: pair[0] + " 表示「" + pair[1] + "」。" + topic.tip,
+        text: topic.theme + " · 「" + (reading ? (side ? n5Answer(pair,0)+"」對應哪個漢字詞？" : pair[0]+"」的讀音是？") : pair[side] + "」的" + (side ? "日文" : "中文意思") + "是？"),
+        answer, options: [answer, ...shuffle([...new Set(others)]).slice(0,3)],
+        explanation: pair[0] + (reading ? "（"+n5Answer(pair,0)+"）" : "") + " 表示「" + pair[1] + "」。" + topic.tip,
         topicKey: [index-46,k,side]
       });
     }
@@ -28,6 +29,13 @@ function availableQuestions(user) {
       options: [answer, b, c, d],
       explanation,
     }));
+  if (user.kanaPassed && user.learned > 46 && (!user.battle || user.battle.kind === "小怪")) {
+    const index = user.battle?.topicIndex ?? user.learned - 1;
+    if (n5Topics[index-46]) {
+      const scene = user.battle?.scene;
+      return topicQuestions(index).filter(q=>scene == null || Math.floor(q.topicKey[1]/4) === scene);
+    }
+  }
   const pool = [];
   // 剛通關時以第一堂 N5 問候語銜接，後續只取已學的 N5 課。
   const end = user.kanaPassed ? Math.max(47, user.learned) : user.learned;
@@ -62,17 +70,6 @@ function availableQuestions(user) {
         options: q.options,
         explanation: q.explanation,
       });
-  if (user.kanaPassed && user.learned > 46 && (!user.battle || user.battle.kind === "小怪")) {
-    const index = user.battle?.topicIndex ?? user.learned - 1;
-    pool.push(...topicQuestions(index));
-    // 只帶入與這一課相關的公開 N5 例句，保留自訂首領題的權限隔離。
-    const links = [[],[8],[9,27],[30,33],[0,21],[25,27],[3,4],[1,41],[36],[30,34],[14],[16,37],[36],[7,41],[20,26],[15,25],[2,8],
-      [4,3],[7,41],[31],[28,40],[15,40],[30,33],[10,31],[11],[36,42],[32,33],[19],[19]];
-    for (const n of links[index-46] || []) {
-      const [text,answer,b,c,d,explanation] = bossBank.N5[n];
-      pool.push({text,answer,options:[answer,b,c,d],explanation,exampleIndex:n});
-    }
-  }
   return pool;
 }
 function prepareDeck(user, pool) {
@@ -180,7 +177,7 @@ function lessonChoices(key) {
   return kanaChoices(group, group.find(r => r[0] === key || r[1] === key));
 }
 
-// 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
+// 小怪首題取最近一課。假名限定當行；N5 首戰限當段對話，後續限當課。
 function preparePractice(user, prioritizeLesson, variant) {
   const student = battleStudent(user);
   const pool = availableQuestions(student);
@@ -202,14 +199,13 @@ function preparePractice(user, prioritizeLesson, variant) {
       }
       selected.push(q);
     };
-    if (prioritizeLesson !== false)
-      for (const q of themed) if (Math.floor(q.topicKey[1]/4) === scene) add(q);
-    for (const q of themed) if (selected.length < (prioritizeLesson === false ? 2 : 4)) add(q);
-    for (const q of byAge(pool.filter(q => !q.topicKey))) if (selected.length < 4 && rank(q)<0) add(q);
-    for (const q of byAge(pool)) if (selected.length < 9) add(q);
+    const focus = prioritizeLesson !== false;
+    const candidates = themed.filter(q=>!focus || Math.floor(q.topicKey[1]/4) === scene);
+    for (const q of candidates) if (selected.length < 4 && (focus || rank(q)<0)) add(q);
+    for (const q of candidates) if (selected.length < 9 && !selected.includes(q)) selected.push(q);
     const queue = selected.map(q => ({...q,id:crypto.randomUUID(),type:"choice",options:shuffle(q.options)}));
     const q = queue.shift();
-    return {kind:"小怪",topicIndex:index,deckVersion:2,q,queue,seen:[q.text],streak:0};
+    return {kind:"小怪",topicIndex:index,deckVersion:3,scene:focus ? scene : null,q,queue,seen:[q.text],streak:0};
   }
   const recent = prioritizeLesson !== false && (student.kanaPassed || student.learned > 46)
     ? lessons[Math.max(46, student.learned - 1)] : null;

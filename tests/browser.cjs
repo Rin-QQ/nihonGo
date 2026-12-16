@@ -210,7 +210,7 @@ async function test() {
   await page.evaluate(() => localStorage.delay = "1200");
   const startBuy = performance.now();
   await click('[data-action=buy][data-args*="sofa"]');
-  assert.equal(await page.locator('[data-action=buy][data-args*="sofa"]').first().textContent(),"已送出 ×1");
+  assert.equal(await page.locator('[data-action=buy][data-args*="sofa"]').first().textContent(),"已購買");
   console.log("Shop feedback ms", Math.round(performance.now()-startBuy));
   assert.ok(await page.evaluate(() => shopOrders.length === 1 && availableCoins() === S.coins-3000 &&
     !document.body.classList.contains("syncing") && !S.bag.some(x=>x.id==="sofa")));
@@ -411,7 +411,10 @@ async function test() {
   await page.waitForSelector('.hero-select img[src*="hero-1-front"]');
   for (const i of [0,1]) {
     await click(".hero-select");
+    await page.evaluate(()=>localStorage.delay="600");
     await page.locator('[data-action=look]').nth(i).click();
+    assert.ok(await page.evaluate(()=>inventoryPending() && !busy));
+    await page.evaluate(()=>localStorage.removeItem("delay"));
     await page.waitForFunction(i=>S.look.hero===String(i) && !busy && document.querySelector(".hero-select img").src.endsWith("hero-"+i+"-front"),i);
   }
   await click(".travel-hint");
@@ -464,6 +467,15 @@ async function test() {
   await page.screenshot({ path: ".local-review.png" });
   await click("[data-action=kanaStart]");
   await page.waitForSelector("[data-action=kanaAnswer]");
+  assert.equal(await page.evaluate(()=>{
+    const actual = S.kanaTest;
+    S.kanaTest = {...actual,index:49,score:49,preview:[actual.q]};
+    previewKana({id:actual.q.id,answer:kanaSolution(actual.q,S.lessons)});
+    const text = document.querySelector(".kana-score").textContent;
+    S.kanaTest = actual;
+    render();
+    return text;
+  }),"全部正確！");
   const kanaCalls=requests.length;
   await page.evaluate(()=>localStorage.delay="1400");
   await click("[data-action=kanaAnswer]");
@@ -889,18 +901,21 @@ async function test() {
   for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
     const prompt = await page.evaluate(() => S.battle.q.text);
     const key = await page.evaluate(()=>{
-      const [i,k,side]=S.battle.preview[0].topicKey;
-      return n5Topics[i].pairs[k][1-side];
+      if (!S.battle) return null;
+      return cachedSolution(S.battle).answer;
     });
     assert.match(prompt,/問候/);
+    assert.ok(key);
     const beginAnswer = performance.now();
     await page.getByRole("button", { name: key, exact: true }).click();
     if (i === 3) {
       await page.waitForSelector(".finishing-hit");
-      assert.equal(await page.locator(".finishing-hit").textContent(),"擊倒！");
+      assert.equal(await page.locator(".finishing-hit").textContent(),"勝利");
       assert.ok(await page.evaluate(() => document.querySelector(".encounter.knocked-out") && busy));
       assert.equal(await page.evaluate(() => S.coins), initialCoins);
       console.log("Finishing feedback ms before settlement", Math.round(performance.now() - beginAnswer));
+      await page.waitForFunction(()=>!busy);
+      assert.equal(await page.locator("#notice").innerText(),"");
     }
     if (!i) {
       assert.equal(requests.filter(a => a === "answer").length, beforeAnswers);
@@ -909,7 +924,7 @@ async function test() {
     await page.waitForFunction(() => !document.body.classList.contains("syncing"));
   }
   assert.equal(await page.evaluate(() => encounter), "victory");
-  assert.match(await page.locator("#notice").innerText(),/^勝利！ \+\d+ SSB$/);
+  assert.equal(await page.locator("#notice").innerText(),"");
   assert.ok(await page.evaluate(() => S.coins) > initialCoins);
   assert.equal(requests.filter(a => a === "answer").length, beforeAnswers + 1);
   await page.evaluate(() => localStorage.removeItem("delay"));
@@ -965,7 +980,7 @@ async function test() {
   const batches = requests.filter(a=>a==="buyFoodBatch").length;
   const initialFood = await page.evaluate(()=>S.bag.filter(x=>x.id==="food").length);
   await page.locator(food).evaluate(btn=>{for(let i=0;i<10;i++) btn.click()});
-  assert.equal(await page.locator(food).textContent(),"已送出 ×10");
+  assert.equal(await page.locator(food).textContent(),"已購買 ×10");
   await page.waitForFunction(()=>shopOrders.length===0);
   assert.deepEqual(await page.evaluate(()=>[S.coins,S.bag.length]),[beforeBuy[0]-200,beforeBuy[1]+10]);
   assert.equal(requests.filter(a=>a==="buyFoodBatch").length,batches+1);
@@ -1007,7 +1022,15 @@ async function test() {
   assert.equal(await page.evaluate(()=>S.bag.filter(x=>x.id==="food").length),initialFood+8);
   await click("[data-close-overlay]");
   await click(".bag-icon");
-  assert.equal(await page.locator(".bag-count").first().textContent(),"×8");
+  await page.evaluate(()=>localStorage.delay="900");
+  await page.locator(".bag-card").filter({hasText:"飼料"}).locator("[data-action=sell]").first().click();
+  assert.equal(await page.evaluate(()=>pendingSales.size),1);
+  await page.waitForFunction(()=>!inventoryPending());
+  assert.equal(await page.evaluate(()=>S.bag.filter(x=>x.id==="food").length),initialFood+7);
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  await click("[data-close-overlay]");
+  await click(".bag-icon");
+  assert.equal(await page.locator(".bag-count").first().textContent(),"×7");
   await click("[data-close-overlay]");
   console.log("PASS immediate growth",progress);
   await page.keyboard.press("Control+Shift+m");

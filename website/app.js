@@ -137,6 +137,7 @@ async function act(a, b = {}) {
   }
   if (S.materialVersion && (a === "feed" || (a === "useItem" && S.bag.some(x => x.uid === b.uid && x.id === "food"))))
     return queueFeed(b.index,b.uid);
+  if (a === "sell" || a === "look") return queueLocalAction(a,b);
   if (a === "buy") {
     queuePurchase(b.id);
     return;
@@ -170,7 +171,7 @@ async function act(a, b = {}) {
   if (a === "flee") return leaveBattle();
   if (a === "kanaAnswer" && previewKana(b)) return;
   if (a === "start" && b.kind === "小怪" && S.kanaPassed && route.topic &&
-      route.topic.index < S.learned && (route.topic.variant || route.topic.index !== S.learned-1)) {
+      route.topic.index < S.learned && (route.topic.review || route.topic.variant || route.topic.index !== S.learned-1)) {
     b.reviewLesson = route.topic.index;
     b.variant = route.topic.variant;
   }
@@ -201,8 +202,10 @@ async function act(a, b = {}) {
     const effect = a === "answer" ? document.querySelector(".finishing-hit") : null;
     const response = await api(a, b);
     // 網路快時仍讓玩家看清擊中回饋；慢時不額外延長等待。
-    if (effect && !response.battle && !response.wrong) {
-      await Promise.allSettled(effect.getAnimations().map(animation => animation.finished));
+    if (!effect && a === "answer" && !response.battle && !response.wrong) finishingHit();
+    const victory = effect || document.querySelector(".finishing-hit");
+    if (victory && !response.battle && !response.wrong) {
+      await Promise.allSettled(victory.getAnimations().map(animation => animation.finished));
     }
     if (resumeChallenge) {
       response.battle = S.battle;
@@ -218,7 +221,7 @@ async function act(a, b = {}) {
       resumeId = "";
     }
     feedback = S.feedback || "";
-    if (a === "start" && b.reviewLesson != null) delete route.topic;
+
     if (a === "bossStart") {
       overlay = "";
       current = null;
@@ -229,6 +232,7 @@ async function act(a, b = {}) {
     if (a === "learn") {
       if (teacher?.type === "npc") {
         const completed = b.indices || [b.index];
+        rememberMeeting(completed[0],teacher.variant);
         (teacher.lessons ??= []).push(...completed);
         teacher.count = (teacher.count || 0) + completed.length;
         const recorded = route.events.find(e => e.id === teacher.id);
@@ -241,7 +245,6 @@ async function act(a, b = {}) {
       wrongFeedback = "";
       saveRoute();
     }
-    if (a === "look" && overlay === "hero") overlay = "";
     if (a === "adminAsset") iconVersion = Date.now();
     wrongFeedback = S.battle?.review || "";
     if (a === "answer" && !S.battle) {
@@ -257,7 +260,6 @@ async function act(a, b = {}) {
       saveRoute();
     }
     if (!(savingLesson && S.battle && current !== teacher)) render();
-    if (a === "answer" && !S.battle) $("#notice").textContent = "勝利！ " + (feedback.match(/\+[0-9]+ SSB/)?.[0] || "");
     if (a === "answer" && !S.wrong)
       document
         .querySelector(".encounter")
@@ -581,6 +583,7 @@ document.addEventListener("click", async (e) => {
     keys.clear();
     overlay = o.dataset.overlay;
     if (overlay === "bag") openBag();
+    if (overlay === "hero") window.warmHero?.(1-Number(S.look.hero));
     render();
     if (overlay === "shop" && Date.now() - catalogAt > 60000) refreshCatalog();
     return;
@@ -603,6 +606,8 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (b.hasAttribute("data-replay")) {
+    if (e.detail > 1 || encounter !== "npc") return;
+    rememberMeeting(current.lessons[replay],current.variant);
     if (++replay >= current.lessons.length) {
       replay = -1;
       current = null;
@@ -657,6 +662,7 @@ document.addEventListener("click", async (e) => {
   }
   if (b.dataset.action) {
     let a = b.dataset.action;
+    if (a === "learn" && e.detail > 1) return;
     if (
       a === "kanaStart" &&
       S.kanaTest &&
@@ -708,7 +714,7 @@ document.addEventListener("submit", async (e) => {
     if (busy) return;
     busy = true;
     $("#notice").textContent = "";
-    const effect = showPassage(false);
+    const effect = showPassage(false,e.submitter?.value === "register");
     try {
       await api(e.submitter?.value || "login", {...b, playing:true, withLayout:true});
       location.replace("game.html");

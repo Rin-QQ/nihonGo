@@ -28,7 +28,8 @@ function cachedSolution(battle) {
   if (!q || q.id !== battle.q.id) return null;
   if (q.topicKey && typeof n5Topics !== "undefined") {
     const [index,k,side] = q.topicKey;
-    const answer = n5Topics[index]?.pairs[k]?.[1-side];
+    const pair = n5Topics[index]?.pairs[k];
+    const answer = pair && (/讀音|對應哪個漢字詞/.test(q.text) ? n5Answer(pair,side) : pair[1-side]);
     if (answer && q.options.includes(answer)) return {answer,explanation:q.explanation};
   }
   if (q.example) {
@@ -261,7 +262,7 @@ function finishingHit() {
   const label = document.createElement("strong");
   label.className = "finishing-hit";
   label.setAttribute("role","status");
-  label.textContent = "擊倒！";
+  label.textContent = "勝利";
   choices.replaceWith(label);
   panel.querySelectorAll("button").forEach(button => button.disabled = true);
   panel.querySelector(".hp span")?.style.setProperty("width","0%");

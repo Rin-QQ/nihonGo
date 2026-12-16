@@ -28,13 +28,13 @@ function takeArrival(cached) {
     return true;
   } catch { return false; }
 }
-function showPassage(leaving) {
+function showPassage(leaving, register = false) {
   const layer = document.createElement("div");
   layer.className = "passage" + (leaving ? " farewell" : "");
   layer.setAttribute("role","status");
-  layer.setAttribute("aria-label",leaving ? "登出" : "進入小屋");
+  layer.setAttribute("aria-label",leaving ? "登出" : register ? "建立帳號" : "進入小屋");
   layer.innerHTML = '<div><img src="assets/pet-dog-young" alt=""><strong>' +
-    (leaving ? "またね！" : "おかえり！") + '</strong><span aria-hidden="true">🐾　🐾　🐾</span></div>';
+    (leaving ? "またね！" : register ? "いらっしゃいませ" : "おかえり！") + '</strong><span aria-hidden="true">🐾　🐾　🐾</span></div>';
   document.body.append(layer);
   return layer;
 }

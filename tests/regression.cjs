@@ -116,13 +116,19 @@ function regression() {
     check.equal(pool.length,24);
     for(const q of pool){
       allPrompts.add(q.text);
+      const word=n5Topics[index-46].pairs[q.topicKey[1]][0];
+      if (/^[一-龥]+$/.test(word)) {
+        check.match(q.text,/讀音|對應哪個漢字詞/);
+        check.ok(q.options.every(x=>q.topicKey[2]?/^[一-龥]+$/.test(x):/^[ぁ-ん]+$/.test(x)));
+      } else if (!q.topicKey[2]) check.ok(q.options.every(x=>!/[ぁ-ヿ]/.test(x)),q.text);
       check.equal(new Set(q.options).size,4);
       check.ok(q.options.includes(q.answer));
+      check.equal(q.answer,n5Answer(n5Topics[index-46].pairs[q.topicKey[1]],q.topicKey[2]));
     }
     for(let variant=0;variant<3;variant++){
       const pack=preparePractice(student,true,variant);
       const batch=[pack.q,...pack.queue];
-      check.equal(new Set(batch.map(q=>q.text)).size,9);
+      check.equal(new Set(batch.map(q=>q.text)).size,8);
       const words=batch.slice(0,4).map(q=>q.topicKey[1]);
       check.equal(new Set(words).size,4);
       check.ok(words.every(k=>Math.floor(k/4)===variant));
@@ -413,7 +419,7 @@ function regression() {
   const steps=testUser.kanaTest.questions.map(({id,answer})=>({id,answer}));
   check.throws(()=>earlyPlay("kanaAnswer",{...steps[49],prior:[steps[0],steps[2]]}));
   check.equal(testUser.kanaTest.index,0);
-  check.match(earlyPlay("kanaAnswer",{...steps[49],prior:steps.slice(0,49)}).feedback,/50\/50/);
+  check.match(earlyPlay("kanaAnswer",{...steps[49],prior:steps.slice(0,49)}).feedback,/全部正確！50\/50/);
   check.throws(()=>earlyPlay("kanaAnswer",steps[49]));
   const full=earlyPlay("state");
   const partial=earlyPlay("state",{materialVersion:full.materialVersion,playing:true});
@@ -493,11 +499,23 @@ const view = vm.createContext({
   assert,
 });
 vm.runInContext(
-  ["n5", "lessons", "preview", "learn"]
+  ["n5", "lessons", "preview", "learn", "journey"]
     .map((n) => require("node:fs").readFileSync("website/" + n + ".js", "utf8"))
     .join("\n") +
     `
 const route={events:[]};
+for (const [from,variant,text] of [[52,0,"九時"],[52,1,"十時"],[52,2,"午後二時"],[59,0,"九時"],[63,1,"正午"],[70,0,"二時"]]) {
+  rememberMeeting(from,variant);
+  S.nextLesson=from+1;
+  current={id:from+1};
+  enterVillage(current);
+  assert.equal(current.skin,S.lessons[from].villager);
+  const intro=lessonTurn().jp;
+  assert.ok(intro.includes(text),intro);
+  assert.equal(lessonTurn().jp,intro);
+}
+route.meeting=null;
+
 for(const [key, [prior]] of Object.entries(reunions)) {
  const index=Number(key),skin=S.lessons[index].villager;
  assert.equal(S.lessons[prior].villager,skin);

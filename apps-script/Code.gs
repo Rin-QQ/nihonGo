@@ -91,7 +91,7 @@ function loadAll(action) {
   if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
     // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
     const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
-      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "buyFoodBatch", "petWear", "petActive",
+      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "buyFoodBatch", "look", "sell", "petWear", "petActive",
       "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
     const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
       ["state", "place"].includes(action) ? ["PlayerAuth"] : []);

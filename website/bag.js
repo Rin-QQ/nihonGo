@@ -62,7 +62,7 @@ function bagCard({x,count,wearing}) {
 function bagView() {
   const groups = { 道具: [], 家具: [], 寵物服裝: [] };
   for (const x of S.bag) {
-    if (x.id === "food" && reservedFood.has(x.uid)) continue;
+    if (pendingSales.has(x.uid) || reservedFood.has(x.uid)) continue;
     const info = item(x.id);
     const type =
       info[3] === "家具"

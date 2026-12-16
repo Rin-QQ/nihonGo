@@ -22,8 +22,9 @@ function refreshPurchases(confirmed, quantity) {
     const count = shopOrders.filter(o => o.id === id).length;
     const info = item(id);
     button.disabled = !!info[7] || balance < info[2];
-    const receipt = quantity ? "已購入 ×" + quantity + " ✓" : "已購入 ✓";
-    button.textContent = count ? "已送出 ×" + count : id === confirmed ? receipt : "購買";
+    const purchased = n => "已購買" + (n > 1 ? " ×" + n : "");
+    const receipt = purchased(quantity);
+    button.textContent = count ? purchased(count) : id === confirmed ? receipt : "購買";
     if (id === confirmed && !count) setTimeout(() => {
       if (button.textContent === receipt) button.textContent = "購買";
     }, 900);

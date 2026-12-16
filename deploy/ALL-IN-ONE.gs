@@ -7,11 +7,11 @@ const n5Topics = [
   // 47 動物
   {"theme":"動物","tip":"人或動物的存在用います，が標出看到的動物。",
     "pairs":[["いぬ","狗"],["ねこ","貓"],["うさぎ","兔子"],["とり","鳥"],["さかな","魚"],["かめ","烏龜"],["かえる","青蛙"],["あひる","鴨子"],["うま","馬"],["うし","牛"],["ひつじ","綿羊"],["ぶた","豬"]],
-    "scenes":[["池に何がいますか。｜池塘裡有什麼？","さかなとかめがいます。｜有魚和烏龜。","あ、かえるもいますね。｜啊，也有青蛙。"],["牧場に何がいますか。｜牧場裡有什麼？","うまと、うしがいます。｜有馬和牛。","あそこにひつじもいますよ。｜那邊還有綿羊喔。"]]},
+    "scenes":[["池に何がいますか。｜池塘裡有什麼？","さかなとかめがいます。｜有魚和烏龜。","あ、かえるとあひるもいますね。｜啊，還有青蛙和鴨子。"],["牧場に何がいますか。｜牧場裡有什麼？","うまと、うしがいます。｜有馬和牛。","あそこにひつじとぶたもいますよ。｜那邊還有綿羊和豬喔。"]]},
   // 48 飲料
   {"theme":"飲料","tip":"を標出喝的東西，にします表示作出選擇。",
     "pairs":[["みず","水"],["飲みます","喝"],["なに","什麼"],["わたしも","我也"],["おちゃ","茶"],["こうちゃ","紅茶"],["あたたかい","溫熱的"],["つめたい","冰涼的"],["ぎゅうにゅう","牛奶"],["ジュース","果汁"],["コーヒー","咖啡"],["さとう","糖"]],
-    "scenes":[["おちゃを飲みますか。｜要喝茶嗎？","はい。あたたかいこうちゃにします。｜好，我選熱紅茶。","では、わたしもこうちゃにします。｜那我也選紅茶。"],["ジュースとコーヒー、どちらにしますか。｜果汁和咖啡要哪一種？","コーヒーにします。ぎゅうにゅうはありますか。｜我要咖啡，有牛奶嗎？","はい。さとうもありますよ。｜有，也有糖喔。"]]},
+    "scenes":[["おちゃを飲みますか。｜要喝茶嗎？","はい。あたたかいこうちゃにします。｜好，我選熱紅茶。","わたしはつめたいこうちゃにします。｜我選冰紅茶。"],["ジュースとコーヒー、どちらにしますか。｜果汁和咖啡要哪一種？","コーヒーにします。ぎゅうにゅうはありますか。｜我要咖啡，有牛奶嗎？","はい。さとうもありますよ。｜有，也有糖喔。"]]},
   // 49 購物
   {"theme":"購物","tip":"數量放在ください前面，表示想買幾個。",
     "pairs":[["りんご","蘋果"],["ふたつ","兩個"],["ください","請給我"],["ひとつ","一個"],["みかん","橘子"],["みっつ","三個"],["なし","梨子"],["よっつ","四個"],["バナナ","香蕉"],["いつつ","五個"],["ぶどう","葡萄"],["いちご","草莓"]],
@@ -117,6 +117,83 @@ const n5Topics = [
     "pairs":[["見せます","給人看"],["家族","家人"],["送ります","寄送"],["写真","照片"],["父","爸爸"],["母","媽媽"],["兄","哥哥"],["姉","姊姊"],["友達","朋友"],["手紙","信件"],["はがき","明信片"],["明日","明天"]],
     "scenes":[["この写真をだれに見せますか。｜要把這張照片給誰看？","父と母に見せます。｜給爸爸媽媽看。","お兄さんとお姉さんにも見せてくださいね。｜也給哥哥和姊姊看看喔。"],["友達に手紙を送りますか。｜要寄信給朋友嗎？","いいえ、海のはがきを送ります。｜不，我要寄海景明信片。","いいですね。わたしも明日送ります。｜真好，我明天也要寄。"]]}
 ];
+
+// 漢字語只做讀音與字形互選。同行優先作為干擾項。
+const readingRows = [
+  "九時:くじ 十時:じゅうじ 二時:にじ 五時:ごじ 六時:ろくじ 八時半:はちじはん",
+  "昨日:きのう 今日:きょう 明日:あした 今夜:こんや 日曜日:にちようび 土曜日:どようび 先週:せんしゅう 来週:らいしゅう",
+  "朝:あさ 夜:よる 午前:ごぜん 午後:ごご 正午:しょうご 夕方:ゆうがた 毎朝:まいあさ 毎晩:まいばん 今:いま",
+  "一枚:いちまい 二枚:にまい 三枚:さんまい 四枚:よんまい 五枚:ごまい 一冊:いっさつ 一杯:いっぱい",
+  "百円:ひゃくえん 八十円:はちじゅうえん 千円:せんえん 十円:じゅうえん",
+  "一人:ひとり 二人:ふたり 三人:さんにん 大人:おとな 友達:ともだち 家族:かぞく",
+  "父:ちち 母:はは 兄:あに 姉:あね",
+  "上:うえ 下:した 右:みぎ 左:ひだり 前:まえ 中:なか 隣:となり 間:あいだ",
+  "学校:がっこう 公園:こうえん 家:いえ 図書館:としょかん 銀行:ぎんこう 郵便局:ゆうびんきょく 病院:びょういん 映画館:えいがかん 店:みせ 本屋:ほんや 交番:こうばん",
+  "駅:えき 電車:でんしゃ 急行:きゅうこう 終点:しゅうてん 切符:きっぷ 往復:おうふく 片道:かたみち",
+  "西口:にしぐち 東口:ひがしぐち 入口:いりぐち 出口:でぐち 道:みち 橋:はし 角:かど 信号:しんごう",
+  "天気:てんき 雨:あめ 雪:ゆき 風:かぜ 雲:くも 空:そら 海:うみ 山:やま 川:かわ 木:き 花:はな 水:みず",
+  "新聞:しんぶん 本:ほん 雑誌:ざっし 物語:ものがたり 絵本:えほん 辞書:じしょ 手紙:てがみ 写真:しゃしん 切手:きって 絵:え",
+  "椅子:いす 机:つくえ 箱:はこ 時計:とけい 鍵:かぎ 傘:かさ 靴:くつ 鉛筆:えんぴつ",
+  "旅行:りょこう 散歩:さんぽ 勉強:べんきょう 音楽:おんがく 映画:えいが 歌:うた 日本語:にほんご 料理:りょうり 果物:くだもの",
+  "最初:さいしょ 次:つぎ 最後:さいご 最後尾:さいこうび 元気:げんき"
+];
+const readingGroups = {};
+for (const row of readingRows) {
+  const group = row.split(" ").map(x=>x.split(":"));
+  for (const pair of group) readingGroups[pair[0]] = group;
+}
+function n5Answer(pair,side) {
+  const word = pair[0];
+  const group = readingGroups[word];
+  return group ? (side ? word : group.find(p=>p[0]===word)[1]) : pair[1-side];
+}
+
+const choiceGroups = {};
+const vocabulary = new Map(n5Topics.flatMap(t=>t.pairs));
+for (const row of [
+  "おはよう おやすみなさい こんにちは こんばんは またあとで またね またあした ありがとう",
+  "いぬ ねこ うさぎ とり さかな かめ かえる あひる うま うし ひつじ ぶた",
+  "みず おちゃ こうちゃ ぎゅうにゅう ジュース コーヒー お酒",
+  "お茶 紅茶:紅茶 牛乳:牛奶 麦茶:麥茶",
+  "りんご みかん なし バナナ ぶどう いちご",
+  "ふたつ ひとつ みっつ よっつ いつつ",
+  "ごはん たまご パン にく やさい サラダ スープ カレー さとう",
+  "朝ごはん ひるごはん ばんごはん 飲み物 おやつ:點心",
+  "ひる こんや けさ きょう あした あさって おととい これから",
+  "そこ 近く 向こう 後ろ 木の下 駅の前 店の前",
+  "えき パン屋 スーパー バス停 みせ:店鋪",
+  "大きい 小さい 長い 短い 高い 軽い 遠い 近い",
+  "新しい 古い 安い おいしい あたたかい つめたい 涼しい",
+  "赤い 白い 黒い 青い 黄色い",
+  "買いました 飲みました 食べました 作りました 見ました 行きました",
+  "食べません 飲みません 行きません 出かけません",
+  "借ります 貸します 返します 使います 買います 見せます 送ります",
+  "会います 待ちます 遅れます 歩きます 休みます 降ります 乗ります 曲がります 渡ります",
+  "飲みます 見ます 読みます 聞きます 歌います 書きます 描きます",
+  "あります 開きます 閉まります 始まります:開始 終わります:結束",
+  "本を読みます 写真を撮ります 迎えに行きます 九時に会います バスで行きます バスに乗ります",
+  "雨が降っています 雪が降っています:正在下雪 風が吹いています:正在颳風 晴れています:天氣晴朗",
+  "駅まで 学校まで 空港まで 公園まで 海まで",
+  "電車で 自転車で 歩いて タクシーで 車で 飛行機で",
+  "なに どうやって 何時から 何時まで いくら どこ:哪裡",
+  "まだ もう すこし まっすぐ いっしょに だけ 全部で",
+  "かばん ノート 消しゴム はがき カメラ",
+  "子ども 先生:老師 学生:學生 友だち:朋友",
+  "スポーツ テニス:網球 サッカー:足球 バスケットボール:籃球",
+  "晴れ くもり いい天気 大雨:大雨 小雨:小雨",
+  "ください どうぞ お願いします すみません:不好意思",
+  "わたしも あなたも:你也 かれも:他也 かのじょも:她也",
+  "いくらですか いつですか:什麼時候呢 どこですか:在哪裡呢 だれですか:是誰呢",
+  "好き 嫌い:討厭 上手:擅長 下手:不擅長",
+  "一緒に 別々に:分開 ゆっくり:慢慢地 先に:先",
+  "休み 休日:假日 平日:平常日 祝日:國定假日"
+]) {
+  const group = row.split(" ").map(entry=>{
+    const [word, meaning] = entry.split(":");
+    return [word,meaning || vocabulary.get(word)];
+  });
+  for (const [word] of group) choiceGroups[word] = group;
+}
 
 // 共用百分比座標。sx、sy 沿用 V33 編輯器的十分之一單位。
 const zoneDefaults = {
@@ -242,7 +319,7 @@ function loadAll(action) {
   if (PropertiesService.getScriptProperties().getProperty("V33_ROWS") === "1") {
     // 只縮小已核對過的操作，登入、管理及遷移維持完整讀取。
     const play = ["learn", "answer", "nextQuestion", "start", "bossStart",
-      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "buyFoodBatch", "petWear", "petActive",
+      "flee", "kanaAnswer", "kanaStart", "feed", "feedBatch", "buy", "buyFoodBatch", "look", "sell", "petWear", "petActive",
       "adopt", "namePet", "nameHouse", "transformFurniture"].includes(action);
     const skip = new Set(play ? ["PlayerAuth", "Layouts"] :
       ["state", "place"].includes(action) ? ["PlayerAuth"] : []);
@@ -710,7 +787,7 @@ function repairKanaGaps(test) {
 }
 
 function state(u, cachedVersion) {
-  const materialVersion = "village1-" + (db.bookVersion || "");
+  const materialVersion = "village2-" + (db.bookVersion || "");
   return {
     name: u.name,
     rules: rules(),
@@ -1441,7 +1518,7 @@ const n5Walk = [
     words: [["図書館","圖書館","電影院","餐廳","書店"],["何時から","從幾點開始","到幾點為止","星期幾","幾個小時"],["午後","下午","上午","昨晚","清晨"]],
     scene: [
       ["こんにちは。図書館[としょかん]で勉強[べんきょう]しませんか。｜你好，要不要一起去圖書館念書？","勉強しませんか","ませんか也可以委婉地邀請對方。"],
-      ["いいですね。図書館[としょかん]は何時[なんじ]からですか。｜好啊，圖書館幾點開？","何時から？","から是起點。何時から詢問開始時間。"],
+      ["いいですね。図書館[としょかん]は何時[なんじ]から何時[なんじ]までですか。｜好啊，圖書館幾點開、幾點關？","何時から？","から是起點。何時から詢問開始時間。"],
       ["朝[あさ]の九時[くじ]から午後[ごご]五時[ごじ]までです。｜早上九點到下午五點。","九時から五時まで","から和まで也可以表示一段時間。"],
       ["じゃ、午後[ごご]二時[にじ]に行[い]きましょう。｜那我們下午兩點去吧。","二時に！","約定碰面的時刻時，用時間加に。"],
     ],
@@ -1470,7 +1547,7 @@ const n5Walk = [
     title: "海邊的相機",
     words: [["写真を撮ります","拍照","看照片","畫圖","買相機"],["海","大海","高山","河川","湖泊"],["青い","藍色的","紅色的","白色的","黑色的"]],
     scene: [
-      ["こんにちは。海[うみ]が青[あお]いですね！｜你好，海水好藍啊！","青いですね","青い可以直接接名詞，例如青い海。"],
+      ["こんにちは。海[うみ]も空[そら]も青[あお]いですね！｜你好，大海和天空都好藍啊！","青いですね","青い可以直接接名詞，例如青い海。"],
       ["きれいですね。ここで写真[しゃしん]を撮[と]ります。｜真漂亮，我在這裡拍張照。","写真を撮ります","拍照片用撮ります，地點用で。"],
       ["私[わたし]も入[はい]っていいですか。｜我也可以入鏡嗎？","私も？","も表示也，動詞て形加もいいですか用來請求許可。"],
       ["もちろん！じゃ、撮[と]りますよ。｜當然！那我要拍囉。","撮りますよ","よ可以提醒對方注意接下來的動作。"],
@@ -1497,7 +1574,7 @@ for (const unit of n5Walk) {
   }
   lessons.push({title:unit.title,level:"N5",pairs,scene:unit.scene});
 }
-const villageCast = [7,10,11,9,8,7,10,8,9,10,8,11,7,11,8,9,8,11,7,10,8,11,9,10,8,7,10,7,9];
+const villageCast = [7,8,11,10,7,8,8,8,11,7,8,11,11,7,7,9,11,8,8,8,9,9,10,10,11,11,8,8,10];
 for (let i=0; i<villageCast.length; i++) lessons[i+46].villager = villageCast[i];
 
 function storedLesson(i) {
@@ -1765,6 +1842,7 @@ function dispatch(a, b, token) {
       }
       result.feedback =
         "五十音挑戰：" +
+        (t.score === t.questions.length ? "全部正確！" : "") +
         t.score +
         "/" +
         t.questions.length +
@@ -2150,8 +2228,8 @@ function dispatch(a, b, token) {
   }
   // 舊版已預排的題組在登入或重新整理時更新，進行中的戰鬥維持原題號。
   if (["login","state"].includes(a) && b.withLayout && u.kanaPassed && !u.battle) {
-    if (u.learned > 46 && u.practicePack?.deckVersion !== 2) u.practicePack = preparePractice(u);
-    if (u.nextPractice && u.nextPractice.pack?.deckVersion !== 2) u.nextPractice = nextPractice(u);
+    if (u.learned > 46 && u.practicePack?.deckVersion !== 3) u.practicePack = preparePractice(u);
+    if (u.nextPractice && u.nextPractice.pack?.deckVersion !== 3) u.nextPractice = nextPractice(u);
   }
   // 與原有請求合併，登入、村民教學或離開戰鬥時備妥下一組，不額外輪詢。
   if (!u.battle && (u.learned || u.admin) && (
@@ -2169,6 +2247,8 @@ function dispatch(a, b, token) {
   if (u.battle && !u.battle.deckVersion) prepareDeck(u);
   if (["state","login","register"].includes(a) && b.withLayout === true) result.liveLayout = layoutData.live;
   if (a === "buyFoodBatch") return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, purchased:b.quantity};
+  if (b.compact === true && a === "look") return {look:u.look};
+  if (b.compact === true && a === "sell") return {bag:u.bag,room:u.room,coins:u.coins};
   if (b.compact === true && (a === "feedBatch" || a === "buy"))
     return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
   const view = state(u, b.materialVersion);
@@ -2244,7 +2324,7 @@ function resolveAnswer(u, b, result) {
       u.bossWins[v.level] = (u.bossWins[v.level] || 0) + 1;
     }
     u.battle = null;
-    result.feedback += " 擊敗怪物！+" + reward + " SSB";
+    result.feedback = "勝利";
   } else if (ok) v.q = takeQuestion(u);
   else v.review = result.feedback;
 }
@@ -2712,12 +2792,13 @@ function topicQuestions(index) {
   const questions = [];
   topic.pairs.forEach((pair, k) => {
     for (let side = 0; side < 2; side++) {
-      const answer = pair[1-side];
-      const others = topic.pairs.filter((p,i) => i !== k).map(p => p[1-side]);
+      const answer = n5Answer(pair,side);
+      const reading = readingGroups[pair[0]];
+      const others = (reading || choiceGroups[pair[0]]).filter(p=>p[0]!==pair[0]).map(p=>p[1-side]).filter(x=>x!==answer);
       questions.push({
-        text: topic.theme + " · 「" + pair[side] + "」的" + (side ? "日文" : "中文意思") + "是？",
-        answer, options: [answer, ...shuffle(others).slice(0,3)],
-        explanation: pair[0] + " 表示「" + pair[1] + "」。" + topic.tip,
+        text: topic.theme + " · 「" + (reading ? (side ? n5Answer(pair,0)+"」對應哪個漢字詞？" : pair[0]+"」的讀音是？") : pair[side] + "」的" + (side ? "日文" : "中文意思") + "是？"),
+        answer, options: [answer, ...shuffle([...new Set(others)]).slice(0,3)],
+        explanation: pair[0] + (reading ? "（"+n5Answer(pair,0)+"）" : "") + " 表示「" + pair[1] + "」。" + topic.tip,
         topicKey: [index-46,k,side]
       });
     }
@@ -2735,6 +2816,13 @@ function availableQuestions(user) {
       options: [answer, b, c, d],
       explanation,
     }));
+  if (user.kanaPassed && user.learned > 46 && (!user.battle || user.battle.kind === "小怪")) {
+    const index = user.battle?.topicIndex ?? user.learned - 1;
+    if (n5Topics[index-46]) {
+      const scene = user.battle?.scene;
+      return topicQuestions(index).filter(q=>scene == null || Math.floor(q.topicKey[1]/4) === scene);
+    }
+  }
   const pool = [];
   // 剛通關時以第一堂 N5 問候語銜接，後續只取已學的 N5 課。
   const end = user.kanaPassed ? Math.max(47, user.learned) : user.learned;
@@ -2769,17 +2857,6 @@ function availableQuestions(user) {
         options: q.options,
         explanation: q.explanation,
       });
-  if (user.kanaPassed && user.learned > 46 && (!user.battle || user.battle.kind === "小怪")) {
-    const index = user.battle?.topicIndex ?? user.learned - 1;
-    pool.push(...topicQuestions(index));
-    // 只帶入與這一課相關的公開 N5 例句，保留自訂首領題的權限隔離。
-    const links = [[],[8],[9,27],[30,33],[0,21],[25,27],[3,4],[1,41],[36],[30,34],[14],[16,37],[36],[7,41],[20,26],[15,25],[2,8],
-      [4,3],[7,41],[31],[28,40],[15,40],[30,33],[10,31],[11],[36,42],[32,33],[19],[19]];
-    for (const n of links[index-46] || []) {
-      const [text,answer,b,c,d,explanation] = bossBank.N5[n];
-      pool.push({text,answer,options:[answer,b,c,d],explanation,exampleIndex:n});
-    }
-  }
   return pool;
 }
 function prepareDeck(user, pool) {
@@ -2887,7 +2964,7 @@ function lessonChoices(key) {
   return kanaChoices(group, group.find(r => r[0] === key || r[1] === key));
 }
 
-// 小怪首題取最近一課。假名限定當行；N5 先複習本課，再由原題池補題。
+// 小怪首題取最近一課。假名限定當行；N5 首戰限當段對話，後續限當課。
 function preparePractice(user, prioritizeLesson, variant) {
   const student = battleStudent(user);
   const pool = availableQuestions(student);
@@ -2909,14 +2986,13 @@ function preparePractice(user, prioritizeLesson, variant) {
       }
       selected.push(q);
     };
-    if (prioritizeLesson !== false)
-      for (const q of themed) if (Math.floor(q.topicKey[1]/4) === scene) add(q);
-    for (const q of themed) if (selected.length < (prioritizeLesson === false ? 2 : 4)) add(q);
-    for (const q of byAge(pool.filter(q => !q.topicKey))) if (selected.length < 4 && rank(q)<0) add(q);
-    for (const q of byAge(pool)) if (selected.length < 9) add(q);
+    const focus = prioritizeLesson !== false;
+    const candidates = themed.filter(q=>!focus || Math.floor(q.topicKey[1]/4) === scene);
+    for (const q of candidates) if (selected.length < 4 && (focus || rank(q)<0)) add(q);
+    for (const q of candidates) if (selected.length < 9 && !selected.includes(q)) selected.push(q);
     const queue = selected.map(q => ({...q,id:crypto.randomUUID(),type:"choice",options:shuffle(q.options)}));
     const q = queue.shift();
-    return {kind:"小怪",topicIndex:index,deckVersion:2,q,queue,seen:[q.text],streak:0};
+    return {kind:"小怪",topicIndex:index,deckVersion:3,scene:focus ? scene : null,q,queue,seen:[q.text],streak:0};
   }
   const recent = prioritizeLesson !== false && (student.kanaPassed || student.learned > 46)
     ? lessons[Math.max(46, student.learned - 1)] : null;

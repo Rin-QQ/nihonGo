@@ -118,3 +118,8 @@ arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 
 ## 2026-12-16 旅程與主題練習
 
 基準 d05557c。以功能分段還原，登入由 cloud、app、admin、Code 和 Actions 處理，冷卻與訪次由 app、movement、journey 處理，背包在 bag，首領在 battle，對話及題組在 n5、learn、preview、Deck、Actions、Management 與 build.cjs。同步檢查各入口資源版本、runtime.css 與測試。website/n5.js 同時供前端和合併後端使用，交付時必須包含。暫不增加通關後的地圖。
+
+
+## 2026-12-16 玩家回饋與步態調整
+
+使用者要求前後走路也要交替抬腳。保留原圖、配件方向與課號。回退基準 48e03d8。步態可單獨還原 stride、layout 及對應測試，交易還原 inventory、bag、shop、battle、app 的交易片段及 Actions、Code 對應區段。教材還原 n5、lessons、learn、journey、movement、preview、app 對應區段與 Village、Deck、GameRules、Actions。改動後端或共用題庫時重新執行 node build.cjs。

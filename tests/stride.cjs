@@ -21,6 +21,16 @@ module.exports = async function (page) {
           ctx.restore();
         }
       }
+      for (const d of [0, 2]) {
+        const foot = step => {
+          const pixels = ctx.getImageData(step*280,d*384+300,280,84).data;
+          let diff = 0;
+          for (let i = 3; i < pixels.length; i+=4)
+            diff += ((i-3)/4 % 280 < 140 ? 1 : -1)*pixels[i];
+          return Math.sign(diff);
+        };
+        if (foot(2)*foot(8) !== -1) throw Error("正背面沒有交替抬腳 " + hero + "/" + d);
+      }
       for (const d of [1, 3]) {
         const a = stridePose(hero, d, 2),
           b = stridePose(hero, d, 8);
