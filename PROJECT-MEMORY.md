@@ -128,3 +128,8 @@ arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 
 ## 2026-12-16 玩家回報重挑、步態、出場與小屋改名
 
 回退基準 a84f7c2。步態涉及 stride、movement、layout 和測試圖。重挑涉及 journey 與 app 的 kanaIntro。出場涉及 app 的 monsterEntrance 和 runtime.css。小屋名涉及 inventory 和 app 的 nameHouse。各項另對應 game、index 引用版本與 tests/browser.cjs。僅前端。
+
+
+## 2026-12-16 玩家回饋　刷題、寵物與小屋佈置
+
+基準 95d7237。題庫回退範圍為 Deck、Actions 出題段、preview。步態為 companions、app 的 petSprite。家具為 furnishing、runtime.css、app、inventory 的放置流程。寵物為 pets、inventory、app 和 Actions 的 petActive、compact 回覆。各功能對應入口版本及測試可分開回退。改後端要重跑 node build.cjs。正式更新先部署 Apps Script 再推前端，避免舊版切換出戰語意與連按合併不一致。

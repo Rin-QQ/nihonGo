@@ -26,6 +26,11 @@ function rememberChecked(q, checked) {
 function cachedSolution(battle) {
   const q = battle.preview?.[0];
   if (!q || q.id !== battle.q.id) return null;
+  if (q.kanaPair) {
+    const lesson = S.lessons.find(l=>l.pairs.some(p=>p[0]===q.kanaPair));
+    const answer = lesson?.pairs.find(p=>p[0]!==q.kanaPair)?.[0];
+    if (answer && q.options.includes(answer)) return {answer,explanation:lesson.pairs[0][1]};
+  }
   if (q.topicKey && typeof n5Topics !== "undefined") {
     const [index,k,side] = q.topicKey;
     const pair = n5Topics[index]?.pairs[k];

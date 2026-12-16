@@ -14,6 +14,43 @@ function catFrame(p, dir, f) {
             : 3;
   return catDirections.get(key + ":" + r + ":" + f);
 }
+// 只預載這隻寵物目前造型和方向的四格，靜止也沿用第一格。
+const petClips = new Map();
+function petClip(p,dir) {
+  const key = p.wear || p.name + (p.feeds < S.rules.growth ? "-young" : "");
+  const id = key + ":" + dir;
+  if (!petClips.has(id)) {
+    const directional = !!catFrame(p,dir,0);
+    const frames = [0,1,2,3].map(f=>directional ? catFrame(p,dir,f) : petFrames.get(key+":"+f));
+    for (const frame of frames) if (frame) frame.fetchPriority = "low";
+    petClips.set(id,{frames,directional});
+  }
+  return petClips.get(id);
+}
+function petSprite(p,dir) {
+  const frame = petClip(p,dir).frames[0];
+  return frame ? '<span class="asset"><img alt="'+E(p.name)+'" src="'+E(frame.src)+'"></span>' : "";
+}
+function drawPet(el,p,dir,moving,t) {
+  const img = el.querySelector("img");
+  if (!img) return false;
+  let clip = petClip(p,dir);
+  const loaded = c=>c.frames.every(f=>f?.complete && f.naturalWidth);
+  let mirror = dir === "left" && !clip.directional;
+  // 換邊時優先用另一側已載好的步態，避免跟隨中的寵物短暫消失。
+  if (clip.directional && moving && !loaded(clip) && page === "world") {
+    const opposite = petClip(p,dir === "left" ? "right" : "left");
+    if (loaded(opposite)) {
+      clip = opposite;
+      mirror = true;
+    }
+  }
+  const ready = loaded(clip);
+  const frame = clip.frames[ready && moving ? Math.floor(t/160)%4 : 0];
+  if (frame?.naturalWidth && img.src !== frame.src) img.src = frame.src;
+  img.style.transform = mirror ? "scaleX(-1)" : "none";
+  return ready;
+}
 function petRatio(p) {
   // 四足站立高度以主角為基準，幼熊約及膝，成熊略高於腰。
   if (p.name === "小熊")
@@ -82,11 +119,6 @@ function petTick(t) {
           }[p.name] || 0.007) * dt;
       let moving = !editing && d > 0.3;
       if (moving) {
-        let k = Math.min(1, speed / d),
-          q = walkingPoint(m.x + dx * k, m.y + dy * k);
-        m.x = q.x;
-        m.y = q.y;
-        m.dir = dx < 0 ? -1 : 1;
         m.catDir =
           Math.abs(dx) >= Math.abs(dy)
             ? dx < 0
@@ -96,33 +128,15 @@ function petTick(t) {
               ? "back"
               : "front";
       }
+      if (drawPet(el,p,m.catDir || "right",moving,t) && moving) {
+        const k = Math.min(1,speed/d);
+        const q = walkingPoint(m.x+dx*k,m.y+dy*k);
+        m.x = q.x;
+        m.y = q.y;
+      }
       el.style.left = m.x + "%";
       el.style.top = m.y + "%";
       el.style.height = depthHeight(m.y) * petRatio(p) + "%";
-      let img = el.querySelector("img");
-      if (img) {
-        let frame = petFrames.get(
-          (p.wear || p.name + (p.feeds < S.rules.growth ? "-young" : "")) +
-            ":" +
-            (moving ? Math.floor(t / 160) % 4 : 0),
-        );
-        let cf = catFrame(
-          p,
-          m.catDir || "right",
-          moving ? Math.floor(t / 160) % 4 : 0,
-        );
-        if (cf?.naturalWidth) frame = cf;
-        frame = poseFrame(p, moving, frame);
-        let use = frame?.complete && frame.naturalWidth;
-        if (use) {
-          if (img.src !== frame.src) img.src = frame.src;
-          img.hidden = false;
-          if (img.nextElementSibling)
-            if (img.nextElementSibling) img.nextElementSibling.hidden = true;
-        }
-        let base = petDirection(p);
-        img.style.transform = `scaleX(${cf?.naturalWidth ? 1 : (m.dir || 1) * base})`;
-      }
       petMotion.set(key, m);
     });
   }
@@ -137,26 +151,6 @@ document.addEventListener("change", (e) => {
     e.target.form.elements.answer.value = "";
   }
 });
-// 靜止時採用原畫，移動時才使用行走圖集。
-function poseFrame(p, moving, frame) {
-  if (moving || p.wear || p.name === "豬") return frame;
-  const stage = p.feeds < S.rules.growth ? "young" : "adult";
-  const key = "idle:" + p.name + stage;
-  if (!petFrames.has(key)) {
-    const img = new Image();
-    img.src =
-      "assets/" +
-      (p.name === "小熊" ? "pet-" : "portrait-") +
-      petKeys[p.name] +
-      "-" +
-      stage;
-    petFrames.set(key, img);
-  }
-  return petFrames.get(key);
-}
-function petDirection(p) {
-  return 1;
-}
 // 保留換邊進度，遇怪重繪或快速折返時從目前位置繼續走。
 let formation = 0, formationTime = 0;
 function travelPetTick(t) {
@@ -175,21 +169,9 @@ function travelPetTick(t) {
         ((["walk", "victory"].includes(encounter) &&
           ["KeyA", "KeyD", "ArrowLeft", "ArrowRight"].some((k) => keys.has(k))) ||
           formation !== target);
-      let frame = petFrames.get(
-        (p.wear || p.name + (p.feeds < S.rules.growth ? "-young" : "")) +
-          ":" +
-          (moving ? Math.floor(t / 160) % 4 : 0),
-      );
-      let cf = catFrame(p, facing, moving ? Math.floor(t / 160) % 4 : 0);
-      if (cf?.naturalWidth) frame = cf;
-      frame = poseFrame(p, moving, frame);
-      if (frame?.naturalWidth) {
-        if (img.src !== frame.src) img.src = frame.src;
-        img.hidden = false;
-        if (img.nextElementSibling) img.nextElementSibling.hidden = true;
-      }
       el.style.height = 36 * petRatio(p) + "vh";
-      img.style.transform = `scaleX(${cf?.naturalWidth ? 1 : (facing === "left" ? -1 : 1) * petDirection(p)})`;
+      const ready = drawPet(el,p,facing,moving,t);
+      img.style.visibility = moving && !ready ? "hidden" : "";
     });
   }
   // 三隻大型寵物同行時，依可用寬度等比縮小，腳底保持在路面。

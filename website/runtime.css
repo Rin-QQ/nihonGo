@@ -680,3 +680,39 @@ body[data-page="home"] main > .room-bg { inset: 0; }
   @keyframes alert-hop { 35% { translate: 0 -10px; } }
   @keyframes monster-hop { 30% { translate: 0 -5px; } }
 }
+
+/* 家具採單排縮圖，個別識別同款家具並保留原有選單。 */
+.room-stage.placing .room-edit { z-index: 5001 !important; }
+.furniture-picks {
+  display:flex;
+  grid-column:1/-1;
+  min-width:0;
+  gap:6px;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  padding-bottom:3px;
+}
+.furnishing .furniture-picks button {
+  flex:0 0 clamp(84px,8vw,108px);
+  display:grid;
+  grid-template-rows:minmax(0,1fr) auto auto;
+  height:clamp(76px,11vh,100px);
+  padding:4px;
+  font-size:12px;
+  line-height:1.3;
+  background:#fffaf0;
+  color:#583829;
+  border:2px solid #dfc5a4;
+  border-radius:12px;
+}
+.furniture-picks button[aria-pressed="true"] {
+  background:#efe4fa;
+  border-color:#8456a3;
+}
+.furniture-picks .asset { min-height:0; min-width:0; }
+.furniture-picks button > span:not(.asset) { overflow:hidden; text-overflow:ellipsis; }
+.furniture-picks small { font-size:11px; color:#684a74; }
+@media(max-height:540px) {
+  .furnishing { top:1%; max-height:48vh; overflow-y:auto; }
+  .furnishing .furniture-picks button { height:62px; }
+}

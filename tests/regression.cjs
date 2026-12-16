@@ -11,6 +11,7 @@ for (const operator of ["??=", "||=", "&&="]) {
 }
 console.log("PASS Apps Script logical assignment guard");
 const ctx = vm.createContext({
+  console,
   assertTest: assert,
   Utilities: {
     getUuid: crypto.randomUUID,
@@ -98,7 +99,9 @@ function regression() {
     for (const q of [ready.pack.q, ...ready.pack.queue]) {
       check.ok(keys.some(key => q.text.startsWith("「"+key+"」")),q.text);
       check.equal(new Set(q.options).size,4);
-      if (width === 5) {
+      if (q.kanaPair) {
+        check.ok(q.options.includes(q.answer) && keys.includes(q.answer));
+      } else if (width === 5) {
         const line = plan.map(i => [...lessons, ...supplement][i].pairs[0][1]);
         check.ok(q.options.every(option=>line.includes(option)));
       }
@@ -111,9 +114,9 @@ function regression() {
   check.equal(n5Topics.length,lessons.length-46);
   for(let index=46; index<lessons.length; index++){
     const student={learned:index+1,kanaPassed:true,recentPractice:[]};
-    check.ok(!availableQuestions({...student,battle:{kind:"中型首領"}}).some(q=>q.topicKey));
+    check.ok(availableQuestions({...student,battle:{kind:"中型首領"}}).some(q=>q.topicKey));
     const pool=topicQuestions(index);
-    check.equal(pool.length,24);
+    check.ok(pool.length>=30);
     for(const q of pool){
       allPrompts.add(q.text);
       const word=n5Topics[index-46].pairs[q.topicKey[1]][0];
@@ -128,7 +131,7 @@ function regression() {
     for(let variant=0;variant<3;variant++){
       const pack=preparePractice(student,true,variant);
       const batch=[pack.q,...pack.queue];
-      check.equal(new Set(batch.map(q=>q.text)).size,8);
+      check.equal(new Set(batch.map(q=>q.text)).size,9);
       const words=batch.slice(0,4).map(q=>q.topicKey[1]);
       check.equal(new Set(words).size,4);
       check.ok(words.every(k=>Math.floor(k/4)===variant));
@@ -142,7 +145,49 @@ function regression() {
       }
     }
   }
-  check.equal(allPrompts.size,696);
+  check.equal(allPrompts.size,1000);
+  // 用實際開戰、答題和結算流程連刷。預排過但玩家沒看過的題目仍可用。
+  dispatch("register",{name:"drill",password},"");
+  const drillToken = issued, drill = db.users.drill;
+  const run = (a,b={})=>dispatch(a,b,drillToken);
+  drill.learned = 46;
+  for (const level of [46,56]) {
+    drill.learned = level;
+    drill.kanaPassed = level > 46;
+    const seen = new Set();
+    for (let battle=0;battle<12;battle++) {
+      const view = run("start",{kind:"中型首領"});
+      check.ok(view.battle.preview.every(q=>!("answer" in q)));
+      const steps = [];
+      let hp = drill.battle.hp;
+      for (const q of [drill.battle.q,...drill.battle.queue]) {
+        const key = practiceKey(q.text);
+        check.ok(!seen.has(key),"重複題目 "+key);
+        seen.add(key);
+        check.ok(q.options.includes(q.answer));
+        steps.push({id:q.id,answer:q.answer});
+        hp -= rules().damage * (steps.length>=5 ? rules().five : steps.length>=3 ? rules().triple : 100) / 100;
+        if (hp<=0) break;
+      }
+      run("answer",{...steps.at(-1),prior:steps.slice(0,-1)});
+      check.ok(!drill.battle);
+    }
+    console.log("PASS 12 elite fights", level, seen.size, "unique");
+  }
+  for (let variant=0;variant<3;variant++) {
+    const seen = new Set();
+    for(let n=0;n<2;n++) {
+      run("start",{kind:"小怪",reviewLesson:47,variant});
+      const steps = [drill.battle.q,...drill.battle.queue].slice(0,4).map(q=>{
+        check.equal(Math.floor(q.topicKey[1]/4),variant);
+        check.ok(!seen.has(q.text),q.text);
+        seen.add(q.text);
+        return {id:q.id,answer:q.answer};
+      });
+      run("answer",{...steps[3],prior:steps.slice(0,3)});
+      check.ok(!drill.battle);
+    }
+  }
   console.log("PASS 107 kana, row boundaries, N5 next lesson focus");
   check.throws(() => play("adopt", { pet: "貓", answer: "ねこ", admin: true }));
   check.throws(() => play("bossStart", { level: "N5", admin: true }));
@@ -268,6 +313,8 @@ function regression() {
   check.ok(player.kanaPassed);
   play("adopt", { pet: "貓", answer: "ねこ" });
   play("petActive", { index: 0 });
+  for(let i=0;i<2;i++) check.equal(play("petActive",{index:0,active:true,compact:true}).pets[0].active,true);
+  check.equal(play("namePet",{index:0,name:"小雪",compact:true}).pets[0].nickname,"小雪");
   play("namePet", { index: 0, name: "小花" });
   for (let i = 0; i < 3; i++) {
     play("buy", { id: "food" });
@@ -405,10 +452,8 @@ function regression() {
   }
   check.equal(nextLesson(db.users.early), 46);
   const start = dispatch("start", {}, early);
-  check.ok(start.battle.q.text.includes("中文意思"));
-  check.ok(
-    db.users.early.battle.queue.every((q) => q.text.includes("中文意思")),
-  );
+  check.ok(start.battle.q.text.includes("問候"));
+  check.ok(db.users.early.battle.queue.every(q=>q.topicKey[0]===0 && q.topicKey[1]<4));
   dispatch("flee", {}, early);
   check.equal(db.users.early.kanaBeforePass, 0);
   const earlyPlay=(a,b={})=>dispatch(a,b,early);
@@ -490,7 +535,15 @@ for(let i=0;i<50;i++) {
 }
 const metrics=vm.runInContext("(()=>{const u=db.users.manager;const a=state(u);return [a,state(u,a.materialVersion)]})()",ctx);
 console.log("PASS 2500 kana previews, batch victory, feeds, reset. Full / cached bytes",metrics.map(x=>Buffer.byteLength(JSON.stringify(x))));
+const practiceChecks=vm.runInContext(`(()=>{
+  const questions = [...n5Topics.flatMap((_,i)=>topicQuestions(i+46)),
+    ...availableQuestions({learned:46,kanaExtra:supplement.length,battle:{kind:"中型首領"}})
+      .filter(q=>q.kanaPair||q.kanaSound)];
+  const items=previewDeck({battle:{q:questions[0],queue:questions.slice(1)}});
+  return items.map((q,i)=>[q,questions[i].answer]);
+})()`,ctx);
 const view = vm.createContext({
+  practiceChecks, allLessons:examView.lessons,
   window: { addEventListener() {} },
   document: { addEventListener() {} },
   S: { lessons: vm.runInContext("lessons", ctx) },
@@ -504,6 +557,13 @@ vm.runInContext(
     .join("\n") +
     `
 const route={events:[]};
+const originalLessons=S.lessons;
+S.lessons=allLessons;
+for (const [q,answer] of practiceChecks) {
+  assert.ok(!("answer" in q));
+  assert.equal(cachedSolution({preview:[q],q,batchReview:true})?.answer,answer,q.text);
+}
+S.lessons=originalLessons;
 for (const [from,variant,text] of [[52,0,"九時"],[52,1,"十時"],[52,2,"午後二時"],[59,0,"九時"],[63,1,"正午"],[70,0,"二時"]]) {
   rememberMeeting(from,variant);
   S.nextLesson=from+1;
@@ -550,7 +610,7 @@ for(let i=46;i<S.lessons.length;i++){
 `,
   view,
 );
-console.log("PASS early exam 44/45, 87 N5 scenes, 696 topic prompts, six battles per lesson");
+console.log("PASS early exam 44/45, 87 N5 scenes, 1000 topic prompts, six battles per lesson");
 
 // 合成資料驗證密碼救援，避免讀寫開發者存檔。
 const resetManager = require("../recover-manager.cjs");

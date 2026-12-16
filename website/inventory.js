@@ -60,7 +60,10 @@ async function settleLocalAction({action,data}) {
     if (S.look.hero !== data.hero || S.look.clothes !== data.clothes) render();
   } else {
     pendingSales.delete(data.uid);
-    if (result) Object.assign(S,{coins:result.coins,bag:result.bag,room:result.room});
+    if (result) {
+      Object.assign(S,{coins:result.coins,bag:result.bag});
+      if (!result.room[data.uid]) delete S.room[data.uid];
+    }
     if (overlay === "bag" || page === "bag" || page === "home") render();
     refreshPurchases();
   }
@@ -68,7 +71,7 @@ async function settleLocalAction({action,data}) {
 }
 let inventoryTail = Promise.resolve(), lastFeedBatch;
 function inventoryPending() {
-  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook || pendingHouse);
+  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook || pendingHouse || pendingFurniture.size || petChanges.size);
 }
 function previewFeeds(index) {
   let n = S.pets[index].feeds;
@@ -128,6 +131,8 @@ function enqueueInventory(job) {
   inventoryTail = inventoryTail.then(() => settleInventory(job));
 }
 async function settleInventory(job) {
+  if (job.petChange) return settlePetChange(job.petChange);
+  if (job.entry) return settleFurniture(job);
   if (job.data) return settleLocalAction(job);
   const {action, order, feeds} = job;
   if (action === "buyFoodBatch") {
@@ -158,7 +163,8 @@ async function settleInventory(job) {
   let grew = false;
   if (result) {
     grew = !!feeds && result.pets.some((p,i) => S.pets[i]?.feeds < S.rules.growth && p.feeds >= (result.growth || S.rules.growth));
-    Object.assign(S,{coins:result.coins,bag:result.bag,pets:result.pets,feed:result.feed});
+    Object.assign(S,{coins:result.coins,bag:result.bag,feed:result.feed});
+    mergePetState(result.pets);
     if (result.growth) S.rules.growth = result.growth;
     if (result.items) S.items = result.items;
     try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}

@@ -261,7 +261,10 @@ async function test() {
     render();
   });
   await click("[data-bag-tab=decor]");
+  await page.evaluate(()=>localStorage.delay="1300");
   await page.locator("[data-action=place]").last().click();
+  assert.ok(await page.evaluate(()=>pendingFurniture.size===1 && !busy));
+  await page.evaluate(()=>localStorage.removeItem("delay"));
   await page.waitForSelector(".furniture");
   await click("[data-close-overlay]");
   await click("[data-edit]");
@@ -273,7 +276,7 @@ async function test() {
   await page.mouse.move(x + 85, y - 90, { steps: 8 });
   await page.mouse.up();
   await page.waitForFunction(
-    () => !document.body.classList.contains("syncing"),
+    () => !document.body.classList.contains("syncing") && !pendingFurniture.size,
   );
   assert.equal(requests.filter((a) => a === "place").length, 2);
   assert.ok(
@@ -304,7 +307,7 @@ async function test() {
   assert.ok(degrees > 70);
   await page.mouse.up();
   await page.waitForFunction(
-    () => !document.body.classList.contains("syncing"),
+    () => !document.body.classList.contains("syncing") && !pendingFurniture.size,
   );
   assert.equal(Number(await slider.inputValue()), degrees);
   await click(".style-error");
@@ -330,7 +333,10 @@ async function test() {
     .waitFor();
   assert.ok(await page.locator(".transform-tools [name=angle]").isDisabled());
   await page.selectOption("#furnitureChoice", "floor-test");
-  await click(".furnishing [data-action=place]");
+  await page.evaluate(()=>localStorage.delay="1100");
+  await click('[data-furniture-pick="floor-test"] img');
+  assert.ok(await page.evaluate(()=>pendingFurniture.has("floor-test") && !busy));
+  await page.evaluate(()=>localStorage.removeItem("delay"));
   await page.waitForSelector(".rug-furniture");
   await page.waitForFunction(
     () =>
@@ -348,7 +354,7 @@ async function test() {
   );
   await page.mouse.up();
   await page.waitForFunction(
-    () => !document.body.classList.contains("syncing"),
+    () => !document.body.classList.contains("syncing") && !pendingFurniture.size,
   );
   await page.screenshot({ path: ".local-edited.png" });
   await click("[data-edit]");
@@ -608,7 +614,27 @@ async function test() {
   await page.evaluate(()=>localStorage.removeItem("delay"));
   assert.equal(await page.evaluate(()=>sessionStorage.getItem("kotonoha.sid")),null);
   await login("manager");
+  await page.evaluate(async()=>{ S=await api("buy",{id:"petwear-0"}); render(); });
   await click(".companion");
+  await page.evaluate(()=>localStorage.delay="1100");
+  const firstCat = page.locator(".pet-house").first();
+  const petTime = performance.now();
+  await firstCat.getByText("脫下服裝",{exact:true}).click();
+  assert.ok(await page.evaluate(()=>!S.pets[0].wear && petChanges.size===1 && !busy));
+  await firstCat.locator("[data-action=petActive]").click();
+  assert.equal(await firstCat.locator("[data-action=petActive]").innerText(),"帶去戰鬥");
+  await firstCat.locator("[data-action=petWear]").click();
+  await firstCat.locator("[data-action=petActive]").click();
+  assert.ok(await page.evaluate(()=>S.pets[0].wear==="petwear-0" && S.pets[0].active && !busy && petChanges.size===2));
+  console.log("PASS rapid pet controls ms",Math.round(performance.now()-petTime));
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  await page.waitForFunction(()=>!inventoryPending());
+  assert.ok(await page.evaluate(async()=>{const cat=(await api("state")).pets[0];return cat.active && cat.wear==="petwear-0";}));
+  await page.evaluate(()=>{localStorage.fail="1";localStorage.delay="150"});
+  await firstCat.locator("[data-action=petActive]").click();
+  await page.waitForFunction(()=>!inventoryPending());
+  assert.equal(await firstCat.locator("[data-action=petActive]").innerText(),"取消出戰");
+  await page.evaluate(()=>{localStorage.removeItem("fail");localStorage.removeItem("delay")});
   await page.selectOption("#adopt [name=answer]", "ねこ");
   await click("#adopt button");
   await page.locator("[data-action=petActive]").nth(1).click();
@@ -617,6 +643,12 @@ async function test() {
   );
   await click("[data-close-overlay]");
   await click(".companion");
+  let releaseBear;
+  const slowBear = new Promise(resolve=>{ releaseBear=resolve; });
+  await page.route("**/assets/petwalk-bear-young-3",async route=>{
+    await slowBear;
+    await route.continue();
+  });
   await page.selectOption("#adopt [name=pet]", "小熊");
   await page.selectOption("#adopt [name=answer]", "くま");
   await click("#adopt button");
@@ -634,6 +666,24 @@ async function test() {
     document.querySelector('[data-pet-index="2"] img')?.src.includes("bear"),
   );
   await page.waitForFunction(() => S.pets.every((_, i) => petMotion.has(S.name + ":" + i)));
+  const bearMotion = ()=>page.evaluate(()=>{
+    const bear = petMotion.get(S.name+":2");
+    return [bear.x,bear.y];
+  });
+  const firstPosition = await bearMotion();
+  await page.waitForTimeout(220);
+  assert.deepEqual(await bearMotion(),firstPosition);
+  assert.ok(await page.locator('[data-pet-index="2"] img').evaluate(img=>img.src.endsWith("petwalk-bear-young-0")));
+  releaseBear();
+  await page.waitForFunction(()=>/petwalk-bear-young-[123]$/.test(document.querySelector('[data-pet-index="2"] img').src));
+  assert.notDeepEqual(await bearMotion(),firstPosition);
+  console.log("PASS delayed fourth pet frame");
+  await click(".room-edit");
+  assert.equal(await page.locator(".room-person,.room-pet").count(),0);
+  await click(".furnishing [data-edit]");
+  assert.equal(await page.locator(".room-pet").count(),3);
+  await page.waitForSelector(".room-person");
+  console.log("PASS editor hides and restores occupants");
   // 三隻重疊時倒轉腳底高度，分開後才重新排序。
   const stack = await page.evaluate(async () => {
     editing = true;
@@ -762,7 +812,7 @@ async function test() {
     () =>
       [...document.querySelectorAll(".travel-pet-frame img")].filter(
         (img) =>
-          img.src.includes("pet-bear-adult") &&
+          img.src.includes("petwalk-bear-0") &&
           img.naturalWidth &&
           img.getBoundingClientRect().left >= 0,
       ).length === 3,
@@ -954,7 +1004,9 @@ async function test() {
     .click();
   await page.waitForSelector("[data-action=answer]");
   assert.ok((await page.locator(".dialogue").innerText()).includes("菁英怪"));
-  assert.ok((await page.locator(".dialogue").innerText()).includes("中文意思"));
+  assert.match(await page.locator(".dialogue").innerText(),/問候 · /);
+  assert.ok(await page.evaluate(()=>S.battle.preview.every(q=>q.topicKey?.[0]===0 && !("answer" in q)) &&
+    !!cachedSolution(S.battle)));
   await click(".return-home");
   await checkIdleHero();
   await page.keyboard.press("Control+Shift+m");

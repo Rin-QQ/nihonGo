@@ -1,7 +1,47 @@
 // 每件家具使用背包 uid，放置、收回、固定都不改清單順序。
 let selectedFurniture = "";
+// 每件家具分開記下已確認的位置，舊回覆不覆蓋後來的拖曳。
+const pendingFurniture = new Map();
+function queueFurniture(action,data) {
+  const {uid} = data;
+  const x = S.bag.find(v=>v.uid===uid);
+  if (busy || !x || x.fixed || pendingSales.has(uid) || item(x.id)[3]!=="家具") return;
+  const entry = pendingFurniture.get(uid) || {confirmed:S.room[uid]};
+  const job = {action,data,entry};
+  entry.last = job;
+  pendingFurniture.set(uid,entry);
+  selectedFurniture = uid;
+  if (action === "place") {
+    const point = (/地毯/.test(item(x.id)[1]) ? rugPoint : floorPoint)(data.x,data.y);
+    S.room[uid] = [point.x,point.y];
+  } else delete S.room[uid];
+  enqueueInventory(job);
+  render();
+}
+async function settleFurniture(job) {
+  const {action,data,entry} = job;
+  const uid = data.uid;
+  if (entry.last !== job) return;
+  let failure;
+  try {
+    const result = await cloudApi(action,{...data,compact:true});
+    entry.confirmed = result.room[uid];
+  } catch (err) {
+    failure = err;
+    try { entry.confirmed = (await cloudApi("state")).room[uid]; } catch {}
+  }
+  if (entry.last !== job) return;
+  pendingFurniture.delete(uid);
+  const position = entry.confirmed;
+  const changed = JSON.stringify(S.room[uid]) !== JSON.stringify(position);
+  if (position) S.room[uid] = position;
+  else delete S.room[uid];
+  if (changed && page === "home") render();
+  if (failure) $("#notice").textContent = failure.message;
+  try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}
+}
 function furnitureBar() {
-  const list = S.bag.filter((x) => item(x.id)[3] === "家具");
+  const list = S.bag.filter((x) => item(x.id)[3] === "家具" && !pendingSales.has(x.uid));
   const chosen =
     list.find((x) => x.uid === selectedFurniture) ||
     list.find((x) => S.room[x.uid]) ||
@@ -13,6 +53,12 @@ function furnitureBar() {
     angle = chosen?.angle ?? 0,
     scale = chosen?.scale ?? 100;
   return `<div class="furnishing">
+ ${list.length ? `<div class="furniture-picks" role="group" aria-label="家具圖示">${list.map((x,i)=>{
+   const info = item(x.id);
+   const state = x.fixed ? "固定中" : S.room[x.uid] ? "已放置" : "點擊放置";
+   const label = E((i+1)+" · "+info[1]+" · "+state);
+   return `<button type="button" data-furniture-pick="${E(x.uid)}" aria-pressed="${x===chosen}" title="${label}" aria-label="${label}">${product(info)}<span>${i+1} · ${E(info[1])}</span><small>${state}</small></button>`;
+ }).join("")}</div>` : ""}
  <select aria-label="選取家具" id="furnitureChoice">${list.map((x, i) => `<option value="${E(x.uid)}" ${x === chosen ? "selected" : ""}>${i + 1} · ${E(item(x.id)[1])} · ${x.fixed ? "固定中" : S.room[x.uid] ? "已放置" : "背包"}</option>`).join("") || "<option>尚無家具</option>"}</select>
  ${btn("放置", "place", { uid, x: 45, y: 82 }, !chosen || placed)}
  ${btn(chosen?.fixed ? "解除固定" : "固定", "lockFurniture", { uid }, !placed)}
@@ -28,7 +74,18 @@ function selectFurniture(uid) {
   selectedFurniture = uid;
   const bar = document.querySelector(".furnishing");
   if (!bar) return;
+  const scroll = bar.querySelector(".furniture-picks")?.scrollLeft || 0;
   bar.outerHTML = furnitureBar();
+  const strip = document.querySelector(".furniture-picks");
+  if (strip) {
+    strip.scrollLeft = scroll;
+    const pick = strip.querySelector('[aria-pressed="true"]');
+    if (pick) {
+      const x = pick.getBoundingClientRect().left - strip.getBoundingClientRect().left;
+      if (x < 0 || x + pick.offsetWidth > strip.clientWidth)
+        strip.scrollLeft += x + (pick.offsetWidth - strip.clientWidth) / 2;
+    }
+  }
   document
     .querySelectorAll(".furniture")
     .forEach((el) =>
@@ -37,6 +94,15 @@ function selectFurniture(uid) {
 }
 document.addEventListener("change", (e) => {
   if (e.target.id === "furnitureChoice") selectFurniture(e.target.value);
+});
+
+document.addEventListener("click", e=>{
+  const pick = e.target.closest("[data-furniture-pick]");
+  if (!pick || !editing || overlay || window.layoutEditing) return;
+  const uid = pick.dataset.furniturePick;
+  selectFurniture(uid);
+  if (!S.room[uid] && !busy && window.gameVerified)
+    act("place",{uid,x:45,y:82});
 });
 
 // 輸入時只更新畫面，鬆手再送一筆變更。

@@ -122,3 +122,8 @@ stridePose 以半步選幀，drawStride 只在下肢區域翻面。queueLocalAct
 ## 2026-12-16 玩家回報重挑、步態、出場與小屋改名
 
 showKanaIntro 在本分頁記住放棄的試卷，下一次 kanaStart 才向伺服器換卷。monsterEntrance 不額外延遲已備妥的題目。showHouseName 只更新標題，沿用交易佇列保存，忽略較舊回覆。drawStride 每幀只畫完整原圖。
+
+
+## 2026-12-16 玩家回饋　刷題、寵物與小屋佈置
+
+practiceOrder 依最近實際出題紀錄優先挑未出題，最多保留 512 筆。首次 N5 小怪限對話，菁英怪取已學假名或最近十課 N5。petClip 使用現有切好的四格走路素材。queueFurniture 按物品 uid 管理座標。queuePetChange 按寵物序號和操作保留最新選擇，mergePetState 在回覆後套回更新中的欄位。petActive 支援明確布林值，舊版無此值時仍反轉。領養和戰鬥獎勵等伺服器確認。

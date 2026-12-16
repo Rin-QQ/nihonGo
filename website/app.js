@@ -137,6 +137,8 @@ async function act(a, b = {}) {
   }
   if (S.materialVersion && (a === "feed" || (a === "useItem" && S.bag.some(x => x.uid === b.uid && x.id === "food"))))
     return queueFeed(b.index,b.uid);
+  if (["petActive","petWear","namePet","dress","adopt"].includes(a)) return queuePetChange(a,b);
+  if (a === "place" || a === "unplace") return queueFurniture(a,b);
   if (a === "sell" || a === "look" || a === "nameHouse") return queueLocalAction(a,b);
   if (a === "buy") {
     queuePurchase(b.id);
@@ -453,9 +455,9 @@ function render() {
     btn("↪", "logout") + (page === "home" ? "" : link("home", "⌂"));
   let h = "";
   if (page === "home") {
-    h = `<div class="room-stage ${editing ? "placing" : ""}" id="room"><div class="room-title">${E(S.houseName || "我的小屋")} </div><a class="scene-icon market" href="#" data-overlay="shop" aria-label="商店及背包">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character" aria-label="人物及寵物">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><button class="room-edit" data-edit> ${sceneIcon("decorate", editing ? "完成佈置" : "佈置小屋")}</button><button class="room-name" data-name-house>${sceneIcon("name", "命名小屋")}</button>${
+    h = `<div class="room-stage ${editing ? "placing" : ""}" id="room"><div class="room-title">${E(S.houseName || "我的小屋")} </div><a class="scene-icon market" href="#" data-overlay="shop" aria-label="商店及背包">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character" aria-label="人物及寵物">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><button class="room-edit" data-edit aria-pressed="${editing}"> ${sceneIcon("decorate", editing ? "完成佈置" : "佈置小屋")}</button><button class="room-name" data-name-house>${sceneIcon("name", "命名小屋")}</button>${
       editing ? furnitureBar() : ""
-    }<div class="room-person" style="left:${roomX}%;top:${roomY + Math.max(0, roomY - 85) * 2.8}%;height:${roomHeight()}%">${avatar()}</div>${S.pets.map((p, i) => `<div class="room-pet" data-pet-index="${i}" style="left:${43 + i * 8}%;top:82%">${p.wear ? asset("item-" + p.wear, p.name) : petIcon(p.name, p.feeds < S.rules.growth ? "young" : "adult", p.hat)}</div>`).join("")}${Object.entries(
+    }${editing ? "" : `<div class="room-person" style="left:${roomX}%;top:${roomY + Math.max(0, roomY - 85) * 2.8}%;height:${roomHeight()}%">${avatar()}</div>${S.pets.map((p, i) => `<div class="room-pet" data-pet-index="${i}" style="left:${43 + i * 8}%;top:82%">${petSprite(p,petMotion.get(S.name+":"+i)?.catDir || "right")}</div>`).join("")}`}${Object.entries(
       S.room,
     )
       .map(([uid, p]) => {
@@ -479,7 +481,7 @@ function render() {
       .filter((p) => p.active)
       .map(
         (p) =>
-          `<span class="travel-pet-frame" data-travel-pet="${S.pets.indexOf(p)}">${p.wear ? asset("item-" + p.wear, p.name) : petIcon(p.name, p.feeds < S.rules.growth ? "young" : "adult", p.hat)}</span>`,
+          `<span class="travel-pet-frame" data-travel-pet="${S.pets.indexOf(p)}">${petSprite(p,facing)}</span>`,
       )
       .join(
         "",
@@ -519,7 +521,10 @@ function render() {
   }
   let scrollBefore = (m.querySelector(".shop-scroll") || m).scrollTop;
   rememberBagScroll();
+  const stripLeft = m.querySelector(".furniture-picks")?.scrollLeft || 0;
   drawScene(m,h);
+  const strip = m.querySelector(".furniture-picks");
+  if (strip) strip.scrollLeft = stripLeft;
   m.classList.toggle("shop-scroll", page === "shop" && !overlay);
   m.querySelector(".scene-overlay")?.classList.toggle(
     "shop-scroll",
@@ -578,7 +583,7 @@ function render() {
         f.onpointermove = null;
         if (pos && editing) {
           if (!busy && window.gameVerified) {
-            // 只移動預覽，儲存成功才替換狀態。
+            // 保留放開時的位置，由同一件家具的佇列處理。
             act("place", { uid, ...pos });
           } else render();
         }
@@ -661,7 +666,7 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (b.hasAttribute("data-edit")) {
-    if (busy) return;
+    // 顯示與收合工具列不寫檔，可在其他操作儲存期間切換。
     keys.clear();
     editing = !editing;
     render();
