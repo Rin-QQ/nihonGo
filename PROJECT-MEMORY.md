@@ -133,3 +133,7 @@ arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 
 ## 2026-12-16 玩家回饋　刷題、寵物與小屋佈置
 
 基準 95d7237。題庫回退範圍為 Deck、Actions 出題段、preview。步態為 companions、app 的 petSprite。家具為 furnishing、runtime.css、app、inventory 的放置流程。寵物為 pets、inventory、app 和 Actions 的 petActive、compact 回覆。各功能對應入口版本及測試可分開回退。改後端要重跑 node build.cjs。正式更新先部署 Apps Script 再推前端，避免舊版切換出戰語意與連按合併不一致。
+
+## 2026-12-16 玩家回報　小屋圖層與操作回饋
+
+玩家希望佈置與完成後的遮擋一致。depthSort 不再將選取物件強制置頂。圖示指定重疊物件後可拖曳底層。furniturePoint 共用後端與前端規則，玩偶可抬高到桌面。交易採 waitForPriorActions，開戰只等待當時已排入的交易，避免與後續道具互相等待。

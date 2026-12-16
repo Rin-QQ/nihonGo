@@ -118,11 +118,14 @@ const esc = (s) =>
       ],
   );
 const E = esc;
-async function api(a, b = {}) {
+async function waitForPriorActions() {
   // 其他交易先等先前的購買結算，避免舊回應蓋掉新背包。
   const leaving = escapeSave;
   if (typeof inventoryPending === "function" && inventoryPending()) await inventoryTail;
   if (leaving) await leaving;
+}
+async function api(a, b = {}) {
+  await waitForPriorActions();
   return cloudApi(a, b);
 }
 let escapeSave = null;
@@ -173,6 +176,7 @@ async function act(a, b = {}) {
     return;
   }
   if (a === "flee") return leaveBattle();
+  if (a === "useItem" && S.battle && useBattleTool(b)) return;
   if (a === "kanaAnswer" && previewKana(b)) return;
   if (a === "start" && b.kind === "小怪" && S.kanaPassed && route.topic &&
       route.topic.index < S.learned && (route.topic.review || route.topic.variant || route.topic.index !== S.learned-1)) {
@@ -455,16 +459,17 @@ function render() {
     btn("↪", "logout") + (page === "home" ? "" : link("home", "⌂"));
   let h = "";
   if (page === "home") {
+    const roomItems = new Map(visibleBag().map(x=>[x.uid,x]));
     h = `<div class="room-stage ${editing ? "placing" : ""}" id="room"><div class="room-title">${E(S.houseName || "我的小屋")} </div><a class="scene-icon market" href="#" data-overlay="shop" aria-label="商店及背包">${sceneIcon("shop", "商店")}</a><a class="scene-icon companion" href="#" data-overlay="character" aria-label="人物及寵物">${sceneIcon("companion", "伙伴")}</a><a class="scene-icon bag-icon" href="#" data-overlay="bag" aria-label="背包">${sceneIcon("bag", "背包")}</a><button class="room-edit" data-edit aria-pressed="${editing}"> ${sceneIcon("decorate", editing ? "完成佈置" : "佈置小屋")}</button><button class="room-name" data-name-house>${sceneIcon("name", "命名小屋")}</button>${
       editing ? furnitureBar() : ""
     }${editing ? "" : `<div class="room-person" style="left:${roomX}%;top:${roomY + Math.max(0, roomY - 85) * 2.8}%;height:${roomHeight()}%">${avatar()}</div>${S.pets.map((p, i) => `<div class="room-pet" data-pet-index="${i}" style="left:${43 + i * 8}%;top:82%">${petSprite(p,petMotion.get(S.name+":"+i)?.catDir || "right")}</div>`).join("")}`}${Object.entries(
       S.room,
     )
       .map(([uid, p]) => {
-        let x = S.bag.find((x) => x.uid === uid);
-        return x
-          ? `<span class="furniture ${editing && selectedFurniture === uid ? "selected-furniture" : ""} ${/地毯/.test(item(x.id)[1]) ? "rug-furniture" : ""}" data-uid="${E(uid)}" style="--angle:${Number(x.angle) || 0}deg;--size:${(Number(x.scale) || 100) / 100};left:${/地毯/.test(item(x.id)[1]) ? rugPoint(...p).x : p[0]}%;top:${/地毯/.test(item(x.id)[1]) ? rugPoint(p[0], p[1]).y : p[1]}%;height:${furnitureHeight(item(x.id))}%">${product(item(x.id))}</span>`
-          : "";
+        const x = roomItems.get(uid);
+        if (!x) return "";
+        const name = item(x.id)[1];
+        return `<span class="furniture ${isPlush(name) ? "plush" : /桌|工作台/.test(name) ? "tabletop" : ""} ${editing && selectedFurniture === uid ? "selected-furniture" : ""} ${/地毯/.test(item(x.id)[1]) ? "rug-furniture" : ""}" data-uid="${E(uid)}" style="--angle:${Number(x.angle) || 0}deg;--size:${(Number(x.scale) || 100) / 100};left:${/地毯/.test(item(x.id)[1]) ? rugPoint(...p).x : p[0]}%;top:${/地毯/.test(item(x.id)[1]) ? rugPoint(p[0], p[1]).y : p[1]}%;height:${furnitureHeight(item(x.id))}%">${product(item(x.id))}</span>`;
       })
       .join(
         "",
@@ -550,8 +555,14 @@ function render() {
   if (room)
     room.onpointerdown = (e) => {
       let f = e.target.closest("[data-uid]");
-      if (f && editing && !overlay && !window.layoutEditing)
+      if (f && editing && !overlay && !window.layoutEditing) {
+        // 從工具列指定被遮住的家具時，只改拖曳目標，不改圖層。
+        if (pickedFurniture && pickedFurniture === selectedFurniture) {
+          f = document.elementsFromPoint(e.clientX,e.clientY).find(el=>el.classList.contains("furniture") && el.dataset.uid===pickedFurniture) || f;
+        }
+        pickedFurniture = "";
         selectFurniture(f.dataset.uid);
+      }
       if (
         !f ||
         S.bag.find((x) => x.uid === f.dataset.uid)?.fixed ||
@@ -563,15 +574,18 @@ function render() {
         return;
       e.preventDefault();
       f.setPointerCapture(e.pointerId);
+      f.dataset.holding = "true";
       let rect = room.getBoundingClientRect(),
         pos,
         uid = f.dataset.uid,
+        furnitureName = item(visibleBag().find(x=>x.uid===uid).id)[1],
         start = [parseFloat(f.style.left), parseFloat(f.style.top)],
         sx = e.clientX,
         sy = e.clientY;
       f.onpointermove = (ev) => {
         if (ev.pointerId !== e.pointerId || !(ev.buttons & 1)) return;
-        pos = (f.classList.contains("rug-furniture") ? rugPoint : floorPoint)(
+        room.classList.add("dragging-furniture");
+        pos = placementPoint(furnitureName,
           start[0] + ((ev.clientX - sx) / rect.width) * 100,
           start[1] + ((ev.clientY - sy) / rect.height) * 100,
         );
@@ -580,19 +594,24 @@ function render() {
       };
       f.onpointerup = (ev) => {
         if (ev.pointerId !== e.pointerId) return;
+        room.classList.remove("dragging-furniture");
         f.onpointermove = null;
         if (pos && editing) {
           if (!busy && window.gameVerified) {
             // 保留放開時的位置，由同一件家具的佇列處理。
-            act("place", { uid, ...pos });
+            act("place", { uid:f.dataset.uid, ...pos });
           } else render();
         }
       };
       f.onpointercancel = () => {
+        room.classList.remove("dragging-furniture");
         f.onpointermove = null;
         render();
       };
       f.onlostpointercapture = () => {
+        delete f.dataset.holding;
+        if (room.isConnected && room.dataset.refresh) render();
+        room.classList.remove("dragging-furniture");
         f.onpointermove = null;
       };
     };
@@ -669,6 +688,8 @@ document.addEventListener("click", async (e) => {
     // 顯示與收合工具列不寫檔，可在其他操作儲存期間切換。
     keys.clear();
     editing = !editing;
+    pickedFurniture = "";
+    toolsFolded = false;
     render();
     return;
   }
@@ -760,6 +781,7 @@ document.addEventListener("change", (e) => {
     $("#audio").src = URL.createObjectURL(e.target.files[0]);
 });
 const keys = new Set();
+let worldPress = "";
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.shiftKey && e.code === "KeyM") {
     e.preventDefault();
@@ -790,10 +812,11 @@ document.addEventListener("keydown", (e) => {
   ) {
     e.preventDefault();
     keys.add(e.code);
+    if (!e.repeat && page === "world" && !overlay && !S.battle && ["walk","victory"].includes(encounter)) worldPress = e.code;
   }
 });
 document.addEventListener("keyup", (e) => keys.delete(e.code));
-window.addEventListener("blur", () => keys.clear());
+window.addEventListener("blur", () => { keys.clear(); worldPress = ""; });
 let prev = 0;
 function paginate() {
   const main = $("main");

@@ -189,6 +189,25 @@ assert.deepEqual(
 console.log(
   "PASS validated batch, stale ID rollback, replay rejection, protected rows",
 );
+post("flee");
+const doll = post("buy",{id:"asset30",compact:true}).purchasedUid;
+assert.equal(post("place",{uid:doll,x:50,y:43}).room[doll][1],43);
+assert.equal(post("state").room[doll][1],43);
+const scroll = post("buy",{id:"asset74",compact:true});
+assert.ok(scroll.bag.some(x=>x.uid===scroll.purchasedUid && x.id==="asset74"));
+const fight = post("start").battle;
+const firstTwo = run("[db.users.legacy.battle.q,db.users.legacy.battle.queue[0]].map(q=>({id:q.id,answer:q.answer}))");
+const use = {uid:scroll.purchasedUid,prior:firstTwo.slice(0,1),questionId:firstTwo[1].id,compact:true};
+assert.ok(post("useItem",{...use,questionId:"stale"}).error);
+assert.equal(post("state").battle.hp,fight.hp);
+const used = post("useItem",use);
+assert.equal(used.options.length,2);
+assert.ok(used.options.includes(firstTwo[1].answer));
+assert.ok(!used.bag.some(x=>x.uid===use.uid));
+assert.ok(post("useItem",use).error);
+assert.equal(post("state").battle.hp,fight.hp-20);
+post("flee");
+console.log("PASS tool batch, stale ID rollback, replay and purchase UID");
 const products = sheets.V33_Products.rows;
 const lost = products.findIndex(row => String(row[0]).replace(/^'/,"") === "food");
 assert.ok(lost > 0);

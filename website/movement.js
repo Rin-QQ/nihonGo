@@ -175,6 +175,8 @@ function slideAroundFurniture(goal) {
 
 function tick(t) {
   walkDirection = -1;
+  const tap = worldPress;
+  worldPress = "";
   // 先登記下一幀，走到門口提前返回也能繼續戶外移動。
   requestAnimationFrame(tick);
   let dt = Math.min(50, t - prev || 0);
@@ -186,6 +188,8 @@ function tick(t) {
       dy =
         Number(keys.has("ArrowDown") || keys.has("KeyS")) -
         Number(keys.has("ArrowUp") || keys.has("KeyW"));
+    if (page === "world" && !dir && !keys.size && tap)
+      dir = ["KeyD","ArrowRight"].includes(tap) ? 1 : ["KeyA","ArrowLeft"].includes(tap) ? -1 : 0;
     if (!dy || dir) detour = null;
     if (page === "home" && !editing) prepareRoom($("#room"));
     else collisionRoom = null;

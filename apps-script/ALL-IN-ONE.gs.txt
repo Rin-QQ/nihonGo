@@ -226,6 +226,14 @@ function rugAnchor(x, y, b) {
   return point;
 }
 
+// 同一套限制用於拖曳、預覽與伺服器驗證。玩偶可向上放到桌面。
+function isPlush(name) { return /娃娃|玩偶|泰迪熊|蝴蝶結貓/.test(name); }
+function furniturePoint(name, x, y, rugZone) {
+  if (/地毯/.test(name)) return rugAnchor(x,y,rugZone);
+  if (isPlush(name)) return {x:Math.max(3,Math.min(84,x)),y:Math.max(15,Math.min(97,y))};
+  return floorPoint(x,y);
+}
+
 let db, sessions, layoutData, issued;
 const crypto = {
   randomUUID: () => Utilities.getUuid(),
@@ -1910,7 +1918,7 @@ function dispatch(a, b, token) {
     v.review = null;
     v.q = takeQuestion(u);
   }
-  if (a === "answer") {
+  if (a === "answer" || (a === "useItem" && b.questionId)) {
     // 前端只傳作答與已讀解析，題序、正誤、連擊及獎勵全部重新核對。
     if (b.resumeId) resumeReview(u, b.resumeId);
     const prior = b.prior ?? [];
@@ -1920,8 +1928,10 @@ function dispatch(a, b, token) {
       assert(u.battle && result.wrong === (step.reviewed === true), "戰鬥進度已變更");
       if (result.wrong) resumeReview(u, step.id);
     }
-    resolveAnswer(u, b, result);
-    if (b.reviewed === true) resumeReview(u, b.id);
+    if (a === "answer") {
+      resolveAnswer(u, b, result);
+      if (b.reviewed === true) resumeReview(u, b.id);
+    } else assert(u.battle && u.battle.q.id === b.questionId, "道具題號已變更");
   }
   let item = db.items.find((i) => i[0] === b.id);
   if (a === "buy" || a === "buyFoodBatch") {
@@ -1946,6 +1956,7 @@ function dispatch(a, b, token) {
       i = x && db.items.find((v) => v[0] === x.id);
     assert(i && (i[0] === "food" || i[3] === "道具"), "不是可使用消耗品");
     if (i[0] === "food") {
+      assert(!b.questionId,"戰鬥道具錯誤");
       let pet = u.pets[b.index];
       assert(pet, "請選擇寵物");
       pet.feeds++;
@@ -1978,10 +1989,8 @@ function dispatch(a, b, token) {
       "不是家具",
     );
     assert(Number.isFinite(b.x) && Number.isFinite(b.y), "座標錯誤");
-    const rug = /地毯/.test(db.items.find((i) => i[0] === x.id)[1]);
-    const point = rug
-      ? rugAnchor(b.x, b.y, zone(layoutData.live, "home:rug-bounds"))
-      : floorPoint(b.x, b.y);
+    const name = db.items.find((i) => i[0] === x.id)[1];
+    const point = furniturePoint(name,b.x,b.y,zone(layoutData.live,"home:rug-bounds"));
     u.room[x.uid] = [point.x, point.y];
   }
   if (a === "adopt") {
@@ -2254,10 +2263,11 @@ function dispatch(a, b, token) {
   if (b.compact === true && ["petActive","petWear","namePet","adopt"].includes(a)) return {pets:u.pets};
   if (b.compact === true && a === "dress") return {pets:u.pets,bag:u.bag};
   if (b.compact === true && (a === "place" || a === "unplace")) return {room:u.room};
+  if (b.compact === true && a === "useItem" && b.questionId) return {bag:u.bag,questionId:u.battle.q.id,options:u.battle.q.options};
   if (b.compact === true && a === "look") return {look:u.look};
   if (b.compact === true && a === "sell") return {bag:u.bag,room:u.room,coins:u.coins};
   if (b.compact === true && (a === "feedBatch" || a === "buy"))
-    return {coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
+    return {purchasedUid:a==="buy" ? u.bag[u.bag.length-1].uid : undefined,coins:u.coins, bag:u.bag, pets:u.pets, feed:u.feed, growth:rules().growth};
   const view = state(u, b.materialVersion);
   if (b.playing === true) {
     delete view.users;

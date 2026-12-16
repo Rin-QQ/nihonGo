@@ -71,7 +71,7 @@ async function settleLocalAction({action,data}) {
 }
 let inventoryTail = Promise.resolve(), lastFeedBatch;
 function inventoryPending() {
-  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook || pendingHouse || pendingFurniture.size || petChanges.size);
+  return !!(pendingTools.size || shopOrders.length || reservedFood.size || pendingSales.size || pendingLook || pendingHouse || pendingFurniture.size || petChanges.size);
 }
 function previewFeeds(index) {
   let n = S.pets[index].feeds;
@@ -131,6 +131,7 @@ function enqueueInventory(job) {
   inventoryTail = inventoryTail.then(() => settleInventory(job));
 }
 async function settleInventory(job) {
+  if (job.action === "useItem") return settleTool(job);
   if (job.petChange) return settlePetChange(job.petChange);
   if (job.entry) return settleFurniture(job);
   if (job.data) return settleLocalAction(job);
@@ -159,7 +160,11 @@ async function settleInventory(job) {
     try { result = await cloudApi("state"); } catch {}
   }
   if (feeds) for (const step of feeds) reservedFood.delete(step.uid);
-  else shopOrders.splice(0,job.quantity || 1);
+  else {
+    const purchased = !failure && result?.bag.find(x=>x.uid===result.purchasedUid && x.id===order.id);
+    settlePurchase(order,purchased);
+    shopOrders.splice(0,job.quantity || 1);
+  }
   let grew = false;
   if (result) {
     grew = !!feeds && result.pets.some((p,i) => S.pets[i]?.feeds < S.rules.growth && p.feeds >= (result.growth || S.rules.growth));
@@ -169,7 +174,10 @@ async function settleInventory(job) {
     if (result.items) S.items = result.items;
     try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}
   }
-  if (overlay === "bag" || page === "bag" || (editing && !overlay) ||
+  // 購買回覆抵達時保留拖曳中的 DOM，放開後才重建工具列。
+  const held = editing && !overlay && document.querySelector(".furniture[data-holding]");
+  if (held) held.closest("#room").dataset.refresh = "true";
+  else if (overlay === "bag" || page === "bag" || ((editing || (order?.preview && page === "home")) && !overlay) ||
       (feeds && (overlay === "character" || page === "pets" || grew))) render();
   refreshPurchases(failure ? null : order?.id, job.quantity);
   if (failure || grew) $("#notice").textContent = failure || "長大了！";

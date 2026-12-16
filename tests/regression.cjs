@@ -679,3 +679,36 @@ vm.runInNewContext(
   },
 );
 console.log("PASS room detours left, right, blocked and downward");
+
+
+// 在付款回覆前連拖兩次，僅保留最後座標。失敗時不留下房內物件或待送的放置操作。
+for (const accepted of [true,false]) {
+  const code = ["bounds","shop","furnishing"].map(file=>
+    require("node:fs").readFileSync("website/"+file+".js","utf8")).join("\n");
+  const jobs = [];
+  const held = {dataset:{uid:"temp"}};
+  vm.runInNewContext(code + `
+    const order = {preview:{uid:"temp",id:"asset30"}};
+    shopOrders.push(order);
+    queueFurniture("place",{uid:"temp",x:45,y:82});
+    queueFurniture("place",{uid:"temp",x:50,y:43});
+    assert.equal(S.bag.length,0);
+    assert.equal(S.room.temp[1],43);
+    settlePurchase(order,accepted ? {uid:"real",id:"asset30"} : null);
+    assert.equal(S.room.temp,undefined);
+    assert.equal(pendingFurniture.has("temp"),false);
+    assert.equal(held.dataset.uid,accepted ? "real" : "");
+    assert.equal(jobs[0].entry.last===jobs[0],false);
+    if (accepted) {
+      assert.equal(S.room.real[1],43);
+      assert.equal(pendingFurniture.get("real").last.data.uid,"real");
+    } else {
+      assert.equal(jobs[1].entry.last,null);
+      assert.equal(Object.keys(S.room).length,0);
+    }
+    assert.equal(furniturePoint("桌子",50,43).y,61);
+  `,{accepted,held,assert,S:{bag:[],room:{}},busy:false,pendingSales:new Set(),
+    document:{addEventListener(){},querySelector:()=>held},
+    jobs,enqueueInventory(job){jobs.push(job)},render(){},item:()=>["asset30","泰迪熊",150,"家具"]});
+}
+console.log("PASS pending furniture placement, latest drag and rejected purchase");

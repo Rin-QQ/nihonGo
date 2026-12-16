@@ -6,6 +6,29 @@ function shelfRank(i) {
 
 const shopOrders = [];
 
+// 正式背包只接收後端資料。待確認家具可先預覽與放置，不可出售。
+function visibleBag() {
+  return S.bag.concat(shopOrders.filter(o=>o.preview).map(o=>o.preview));
+}
+function settlePurchase(order, purchased) {
+  if (!order?.preview) return;
+  const temp = order.preview.uid;
+  const entry = pendingFurniture.get(temp);
+  pendingFurniture.delete(temp);
+  if (entry) {
+    if (purchased) {
+      entry.last.data.uid = purchased.uid;
+      pendingFurniture.set(purchased.uid,entry);
+    } else entry.last = null;
+  }
+  const held = document.querySelector(".furniture[data-holding]");
+  if (held?.dataset.uid === temp) held.dataset.uid = purchased?.uid || "";
+  if (pickedFurniture === temp) pickedFurniture = purchased?.uid || "";
+  if (selectedFurniture === temp) selectedFurniture = purchased?.uid || "";
+  if (S.room[temp] && purchased) S.room[purchased.uid] = S.room[temp];
+  delete S.room[temp];
+}
+
 
 // 預留金額只用於畫面。正式餘額、物品 UID 由伺服器提供。
 function availableCoins() {
@@ -39,9 +62,14 @@ function queuePurchase(id) {
     return;
   }
   const order = {id, price: info[2], name: info[1], requestId: crypto.randomUUID()};
+  if (info[3] === "家具")
+    order.preview = {id,price:info[2],uid:"preview-"+order.requestId,preview:true};
   shopOrders.push(order);
   $("#notice").textContent = "";
   refreshPurchases();
+  const button = [...document.querySelectorAll('[data-action="buy"]')].find(el=>JSON.parse(el.dataset.args).id===id);
+  button?.closest("section")?.querySelector(".big")?.animate(
+    [{scale:"1"},{scale:"1.09"},{scale:"1"}],{duration:260});
   enqueueInventory({ action:"buy", order });
 }
 

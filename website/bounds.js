@@ -28,3 +28,11 @@ function rugAnchor(x, y, b) {
   point.y = Math.min(b.y + b.sy, Math.max(point.y, wall + 15));
   return point;
 }
+
+// 同一套限制用於拖曳、預覽與伺服器驗證。玩偶可向上放到桌面。
+function isPlush(name) { return /娃娃|玩偶|泰迪熊|蝴蝶結貓/.test(name); }
+function furniturePoint(name, x, y, rugZone) {
+  if (/地毯/.test(name)) return rugAnchor(x,y,rugZone);
+  if (isPlush(name)) return {x:Math.max(3,Math.min(84,x)),y:Math.max(15,Math.min(97,y))};
+  return floorPoint(x,y);
+}

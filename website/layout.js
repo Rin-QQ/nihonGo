@@ -491,6 +491,12 @@
     const cols = hero ? 6 : 4;
     for (let col=0;col<cols;col++) heroFrame(key+"-"+col);
   }
+  window.warmTravel = hero => {
+    const sheet = heroSheet(hero);
+    if (sheet.complete && sheet.naturalWidth) return;
+    warmDirection(hero,1);
+    warmDirection(hero,3);
+  };
   window.warmHero = hero => {
     heroSheet(hero);
     warmDirection(hero, page === "home" ? 0 : facing === "left" ? 3 : 1);
@@ -515,6 +521,7 @@
         im = !hd && heroFrame([i, pose.row, pose.col].join("-"));
       if (!hd) {
         warmDirection(i,pose.row);
+        if (page === "home" && roomX > 65) window.warmTravel(i);
         if (f && pose.row % 2) warmDirection(i,4-pose.row);
       }
       if (hd || (im?.complete && im.naturalWidth)) {

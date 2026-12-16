@@ -21,7 +21,7 @@ function battleView(inDialogue = false) {
             ${
               v.review
                 ? "<button data-next-question>下一題</button>"
-                : bagStacks(S.bag.filter(x => item(x.id)[3] === "道具" && !pendingSales.has(x.uid)))
+                : v.q.options.length <= 2 ? "" : bagStacks(S.bag.filter(x => item(x.id)[3] === "道具" && !pendingSales.has(x.uid) && !pendingTools.has(x.uid)))
                     .map(({x,count}) => btn(item(x.id)[1] + (count > 1 ? " ×" + count : ""), "useItem", { uid: x.uid }))
                     .join("")
             }

@@ -23,7 +23,7 @@ async function test() {
   });
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage();
-  page.setDefaultTimeout(4000);
+  page.setDefaultTimeout(Number(process.env.BROWSER_WAIT_MS) || 4000);
   page.setDefaultNavigationTimeout(15000);
   page.on("pageerror", (e) => {
     errors.push(e.message);
@@ -131,6 +131,35 @@ async function test() {
   await page.reload();
   await page.waitForFunction(() => window.gameVerified);
   await checkIdleHero();
+  // 以臨時畫面驗證同一組座標在選取、完成與重建小屋後保持前後關係。
+  await page.evaluate(()=>{
+    S.bag.push({id:"asset30",uid:"demo-bear"},{id:"asset27",uid:"demo-table"});
+    S.room["demo-table"]=[50,65];
+    const p=placementPoint("泰迪熊",50,43);
+    S.room["demo-bear"]=[p.x,p.y];
+    editing=true;
+    selectedFurniture="demo-table";
+    render();
+  });
+  for (const step of ["selected","deselect","finish","reenter"]) {
+    await page.evaluate(step=>{
+      if (step==="deselect") selectFurniture("demo-bear");
+      if (step==="finish") { editing=false; render(); }
+      if (step==="reenter") { switchScene("world"); switchScene("home"); }
+    },step);
+    await page.waitForFunction(()=>{
+      const bear=document.querySelector(".plush"), table=document.querySelector(".tabletop");
+      return bear && table && bear.style.top==="43%" && Number(bear.style.zIndex)>Number(table.style.zIndex);
+    });
+  }
+  await page.evaluate(()=>{
+    S.bag=S.bag.filter(x=>!x.uid.startsWith("demo-"));
+    delete S.room["demo-table"];
+    delete S.room["demo-bear"];
+    selectedFurniture="";
+    render();
+  });
+  console.log("PASS plush layer selected, finished and reentered");
   await require("./stride.cjs")(page);
   await page.evaluate(()=>localStorage.delay="900");
   page.once("dialog",d=>d.accept("腳步小屋"));
@@ -225,6 +254,10 @@ async function test() {
     !document.body.classList.contains("syncing") && !S.bag.some(x=>x.id==="sofa")));
   await click("[data-close-overlay]");
   await click(".bag-icon");
+  await click("[data-bag-tab=decor]");
+  assert.ok(await page.evaluate(()=>shopOrders.length===1 && visibleBag().some(x=>x.preview && x.id==="sofa")));
+  assert.ok(await page.locator('.bag-card').filter({hasText:"沙發"}).count()>0);
+  await click("[data-bag-tab=items]");
   await page.waitForFunction(()=>shopOrders.length===0 && S.bag.some(x=>x.id==="sofa"));
   await page.evaluate(() => localStorage.removeItem("delay"));
   assert.equal(
@@ -268,12 +301,16 @@ async function test() {
   await page.waitForSelector(".furniture");
   await click("[data-close-overlay]");
   await click("[data-edit]");
+  await click("[data-fold-tools]");
+  assert.equal(await page.locator(".furniture-picks").isVisible(),false);
+  await click("[data-fold-tools]");
   const box = await page.locator(".furniture").first().boundingBox();
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 85, y - 90, { steps: 8 });
+  assert.equal(await page.locator(".furnishing").isVisible(),false);
   await page.mouse.up();
   await page.waitForFunction(
     () => !document.body.classList.contains("syncing") && !pendingFurniture.size,
@@ -341,7 +378,7 @@ async function test() {
   await page.waitForFunction(
     () =>
       getComputedStyle(document.querySelector(".rug-furniture")).zIndex ===
-      "3000",
+      "1",
   );
   const rug = await page.locator(".rug-furniture").boundingBox();
   const room = await page.locator("#room").boundingBox();
@@ -417,6 +454,14 @@ async function test() {
     start = Date.now();
   await click(".door");
   await page.waitForSelector(".walker");
+  const delta = await page.evaluate(async()=>{
+    const x=position;
+    dispatchEvent(new Event("blur"));
+    for(const type of ["keydown","keyup"]) document.body.dispatchEvent(new KeyboardEvent(type,{code:"ArrowRight",bubbles:true}));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return position-x;
+  });
+  assert.ok(delta>0);
   console.log(
     "door ms",
     Date.now() - start,
@@ -614,7 +659,7 @@ async function test() {
   await page.evaluate(()=>localStorage.removeItem("delay"));
   assert.equal(await page.evaluate(()=>sessionStorage.getItem("kotonoha.sid")),null);
   await login("manager");
-  await page.evaluate(async()=>{ S=await api("buy",{id:"petwear-0"}); render(); });
+  await page.evaluate(async()=>{ S=await api("buy",{id:"petwear-0"}); S=await api("buy",{id:"asset74"}); render(); });
   await click(".companion");
   await page.evaluate(()=>localStorage.delay="1100");
   const firstCat = page.locator(".pet-house").first();
@@ -967,6 +1012,12 @@ async function test() {
   const initialCoins = await page.evaluate(() => S.coins);
   await page.evaluate(() => localStorage.setItem("delay", "800"));
   for (let i = 0; i < 10 && await page.evaluate(() => !!S.battle); i++) {
+    if (i===1) {
+      await click("[data-action=useItem]");
+      assert.equal(await page.locator("[data-action=answer]").count(),2);
+      assert.ok(await page.evaluate(()=>pendingTools.size===1 && !busy && pendingAnswers.length===0));
+      console.log("PASS immediate tool after cached answer");
+    }
     const prompt = await page.evaluate(() => S.battle.q.text);
     const key = await page.evaluate(()=>{
       if (!S.battle) return null;
@@ -996,6 +1047,8 @@ async function test() {
   assert.ok(await page.evaluate(() => S.coins) > initialCoins);
   assert.equal(requests.filter(a => a === "answer").length, beforeAnswers + 1);
   await page.evaluate(() => localStorage.removeItem("delay"));
+  assert.equal(requests.filter(a=>a==="useItem").length,1);
+  assert.ok(await page.evaluate(()=>!S.bag.some(x=>x.id==="asset74")));
   await revisitMonster(true);
   console.log("同地點逃跑、勝利、回家與折返刷新通過");
   assert.ok((await page.locator(".dialogue").innerText()).includes("打跑小怪或菁英怪可獲得 SSB"));
@@ -1200,7 +1253,7 @@ async function test() {
 }
 test()
   .catch(async (e) => {
-    console.error(e.message);
+    console.error(e.stack);
     console.log(
       await page
         ?.locator("body")

@@ -242,6 +242,15 @@ function depthSort() {
       ),
       (el) => ({ el, y: parseFloat(el.style.top) || 0 }),
     );
+    // 玩偶底部在桌面範圍內時，沿用桌子深度，避免被桌面遮住。
+    const tables = layers.filter(l=>l.el.classList.contains("tabletop"));
+    for (const l of layers) {
+      if (!l.el.classList.contains("plush")) continue;
+      for (const t of tables) {
+        const h = parseFloat(t.el.style.height) * Number(t.el.style.getPropertyValue("--size") || 1);
+        if (l.y <= t.y && t.y-l.y <= h && Math.abs(parseFloat(l.el.style.left)-parseFloat(t.el.style.left)) <= h/2) l.y=t.y+0.001;
+      }
+    }
     // 寵物永遠在普通家具之前。主角仍按腳底深度與家具排序。
     const front = layers.reduce(
       (y, l) =>
@@ -256,9 +265,7 @@ function depthSort() {
     layers.sort((a, b) => depth(a) - depth(b) || a.y - b.y);
     stablePetLayers(layers);
     layers.forEach(({ el }, index) => {
-      const z = el.classList.contains("selected-furniture")
-        ? "3000"
-        : el.classList.contains("rug-furniture")
+      const z = el.classList.contains("rug-furniture")
           ? "1"
           : String(101 + index);
       if (

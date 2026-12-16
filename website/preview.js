@@ -88,6 +88,60 @@ function previewLesson(data) {
   return true;
 }
 
+// 僅用已知正解的公開題做預覽。前面答過的題目和這次消耗由伺服器一起核對。
+const pendingTools = new Set();
+function useBattleTool(data) {
+  const v = S.battle;
+  const x = S.bag.find(x=>x.uid===data.uid);
+  if (!v || v.review || !x || pendingTools.has(x.uid) || pendingSales.has(x.uid) ||
+      item(x.id)[3]!=="道具" || v.q.options.length!==4) return true;
+  const solution = cachedSolution(v);
+  if (!solution) {
+    document.querySelector(".battle-panel")?.classList.add("tool-cast");
+    return false;
+  }
+  const wrong = v.q.options.filter(o=>o!==solution.answer).slice(0,2);
+  const options = v.q.options.filter(o=>!wrong.includes(o));
+  const body = {uid:x.uid,questionId:v.q.id,prior:pendingAnswers.splice(0),resumeId,compact:true};
+  resumeId = "";
+  const original = {...v,q:{...v.q},preview:[{...v.preview[0]},...v.preview.slice(1)]};
+  v.q.options = options;
+  v.preview[0].options = options;
+  pendingTools.add(x.uid);
+  enqueueInventory({action:"useItem",body,options,original,opening:openingMonster});
+  refreshDialogue();
+  return true;
+}
+async function settleTool(job) {
+  const {body,opening,options} = job;
+  try {
+    if (opening && !(await opening)) return;
+    const result = await cloudApi("useItem",body);
+    if (result.questionId !== body.questionId || JSON.stringify(result.options)!==JSON.stringify(options))
+      throw Error("戰鬥進度已變更");
+    S.bag = result.bag;
+    try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}
+  } catch (error) {
+    clearPreviews();
+    try {
+      const state = await cloudApi("state");
+      S.bag = state.bag;
+      if (S.battle) S.battle = state.battle;
+    } catch {
+      if (S.battle) {
+        S.battle = job.original;
+        pendingAnswers.push(...body.prior);
+        resumeId = body.resumeId;
+      }
+    }
+    pendingTools.delete(body.uid);
+    render();
+    $("#notice").textContent = error.message;
+  } finally {
+    pendingTools.delete(body.uid);
+  }
+}
+
 function previewAnswer(data) {
   const battle = S.battle;
   if (resumeId) data.resumeId = resumeId;
@@ -219,7 +273,9 @@ function openPreparedMonster(preview, saved) {
   const firstId = projected.q.id;
   S.battle = projected;
   feedback = "";
-  const start = () => api("start", {kind:"小怪"});
+  // 只等待進場前的交易，後續道具本身也會等待開戰。
+  const priorActions = waitForPriorActions();
+  const start = () => priorActions.then(() => cloudApi("start", {kind:"小怪"}));
   const request = saved ? saved.then(id => {
     if (!id || id !== firstId) return null;
     return start();
@@ -245,13 +301,13 @@ function openPreparedMonster(preview, saved) {
       return false;
     }
     S = server;
-    if (pendingAnswers.length) S.battle = projected;
+    if (pendingAnswers.length || pendingTools.size) S.battle = projected;
     return true;
   }).catch(async err => {
     if (escapeSave && !S.battle) return false;
     clearPreviews();
     S.battle = null;
-    try { S = await api("state"); } catch {}
+    try { S = await cloudApi("state"); } catch {}
     render();
     $("#notice").textContent = err.message;
     return false;

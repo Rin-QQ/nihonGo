@@ -127,3 +127,7 @@ showKanaIntro 在本分頁記住放棄的試卷，下一次 kanaStart 才向伺�
 ## 2026-12-16 玩家回饋　刷題、寵物與小屋佈置
 
 practiceOrder 依最近實際出題紀錄優先挑未出題，最多保留 512 筆。首次 N5 小怪限對話，菁英怪取已學假名或最近十課 N5。petClip 使用現有切好的四格走路素材。queueFurniture 按物品 uid 管理座標。queuePetChange 按寵物序號和操作保留最新選擇，mergePetState 在回覆後套回更新中的欄位。petActive 支援明確布林值，舊版無此值時仍反轉。領養和戰鬥獎勵等伺服器確認。
+
+## 2026-12-16 玩家回報　小屋圖層與操作回饋
+
+選取與深度分離，地毯維持底層，玩偶在桌面範圍內依桌子深度顯示。保留百分比座標，無需遷移資料。visibleBag 提供臨時家具，settlePurchase 以購入 UID 銜接後續放置。useBattleTool 僅對能推導正解的題目先排除兩項，Actions.gs 同批覆核先前答案、題號與持有權。回復時以 81d9e41 為基準，佈置與購買、戰鬥道具、移動各自按功能還原差異並重新 build.cjs。

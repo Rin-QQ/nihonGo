@@ -1,10 +1,13 @@
 // 每件家具使用背包 uid，放置、收回、固定都不改清單順序。
-let selectedFurniture = "";
+let pickedFurniture = "", selectedFurniture = "", toolsFolded = false;
 // 每件家具分開記下已確認的位置，舊回覆不覆蓋後來的拖曳。
 const pendingFurniture = new Map();
+function placementPoint(name,x,y) {
+  return /地毯/.test(name) ? rugPoint(x,y) : furniturePoint(name,x,y);
+}
 function queueFurniture(action,data) {
   const {uid} = data;
-  const x = S.bag.find(v=>v.uid===uid);
+  const x = visibleBag().find(v=>v.uid===uid);
   if (busy || !x || x.fixed || pendingSales.has(uid) || item(x.id)[3]!=="家具") return;
   const entry = pendingFurniture.get(uid) || {confirmed:S.room[uid]};
   const job = {action,data,entry};
@@ -12,7 +15,7 @@ function queueFurniture(action,data) {
   pendingFurniture.set(uid,entry);
   selectedFurniture = uid;
   if (action === "place") {
-    const point = (/地毯/.test(item(x.id)[1]) ? rugPoint : floorPoint)(data.x,data.y);
+    const point = placementPoint(item(x.id)[1],data.x,data.y);
     S.room[uid] = [point.x,point.y];
   } else delete S.room[uid];
   enqueueInventory(job);
@@ -41,7 +44,7 @@ async function settleFurniture(job) {
   try { sessionStorage.removeItem("nihongo.v34.cache"); } catch {}
 }
 function furnitureBar() {
-  const list = S.bag.filter((x) => item(x.id)[3] === "家具" && !pendingSales.has(x.uid));
+  const list = visibleBag().filter((x) => item(x.id)[3] === "家具" && !pendingSales.has(x.uid));
   const chosen =
     list.find((x) => x.uid === selectedFurniture) ||
     list.find((x) => S.room[x.uid]) ||
@@ -49,10 +52,11 @@ function furnitureBar() {
   selectedFurniture = chosen?.uid || "";
   const uid = selectedFurniture,
     placed = !!S.room[uid];
-  const disabled = !placed || chosen?.fixed ? "disabled" : "",
+  const disabled = !placed || chosen?.preview || chosen?.fixed ? "disabled" : "",
     angle = chosen?.angle ?? 0,
     scale = chosen?.scale ?? 100;
-  return `<div class="furnishing">
+  return `<div class="furnishing ${toolsFolded ? "folded" : ""}">
+ <button type="button" data-fold-tools aria-expanded="${!toolsFolded}">${toolsFolded ? "展開工具" : "收合 ↑"}</button>
  ${list.length ? `<div class="furniture-picks" role="group" aria-label="家具圖示">${list.map((x,i)=>{
    const info = item(x.id);
    const state = x.fixed ? "固定中" : S.room[x.uid] ? "已放置" : "點擊放置";
@@ -61,7 +65,7 @@ function furnitureBar() {
  }).join("")}</div>` : ""}
  <select aria-label="選取家具" id="furnitureChoice">${list.map((x, i) => `<option value="${E(x.uid)}" ${x === chosen ? "selected" : ""}>${i + 1} · ${E(item(x.id)[1])} · ${x.fixed ? "固定中" : S.room[x.uid] ? "已放置" : "背包"}</option>`).join("") || "<option>尚無家具</option>"}</select>
  ${btn("放置", "place", { uid, x: 45, y: 82 }, !chosen || placed)}
- ${btn(chosen?.fixed ? "解除固定" : "固定", "lockFurniture", { uid }, !placed)}
+ ${btn(chosen?.fixed ? "解除固定" : "固定", "lockFurniture", { uid }, !placed || !!chosen?.preview)}
  ${btn("收回", "unplace", { uid }, !placed || chosen?.fixed)}
  <button data-edit>完成編輯</button>
  <div class="transform-tools">
@@ -93,19 +97,34 @@ function selectFurniture(uid) {
     );
 }
 document.addEventListener("change", (e) => {
-  if (e.target.id === "furnitureChoice") selectFurniture(e.target.value);
+  if (e.target.id === "furnitureChoice") {
+    pickedFurniture = e.target.value;
+    selectFurniture(pickedFurniture);
+  }
 });
 
 document.addEventListener("click", e=>{
+  const fold = e.target.closest("[data-fold-tools]");
+  if (fold) {
+    toolsFolded = !toolsFolded;
+    fold.closest(".furnishing").classList.toggle("folded",toolsFolded);
+    fold.setAttribute("aria-expanded",String(!toolsFolded));
+    fold.textContent = toolsFolded ? "展開工具" : "收合 ↑";
+    return;
+  }
   const pick = e.target.closest("[data-furniture-pick]");
   if (!pick || !editing || overlay || window.layoutEditing) return;
   const uid = pick.dataset.furniturePick;
+  pickedFurniture = uid;
   selectFurniture(uid);
   if (!S.room[uid] && !busy && window.gameVerified)
     act("place",{uid,x:45,y:82});
 });
 
 // 輸入時只更新畫面，鬆手再送一筆變更。
+for (const name of ["pointerup","pointercancel","focusout"]) {
+  document.addEventListener(name, () => document.querySelector(".furnishing.adjusting")?.classList.remove("adjusting"));
+}
 function furniturePreview(event) {
   const tools = event.target.closest(".transform-tools");
   if (!tools || event.target.type !== "range") return;
@@ -115,6 +134,7 @@ function furniturePreview(event) {
   const scale = tools.querySelector("[name=scale]").valueAsNumber;
   event.target.nextElementSibling.textContent =
     event.target.value + (event.target.name === "angle" ? "°" : "%");
+  tools.closest(".furnishing").classList.toggle("adjusting",event.type === "input");
   el.style.setProperty("--angle", angle + "deg");
   el.style.setProperty("--size", scale / 100);
   if (event.type === "change") {

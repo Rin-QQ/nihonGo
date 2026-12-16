@@ -41,7 +41,7 @@ function bagCard({x,count,wearing}) {
       "出售 " + Math.floor((x.price * S.rules.sale) / 100) + " SSB",
       "sell",
       { uid: x.uid },
-      !!x.fixed,
+      !!x.fixed || !!x.preview,
     ),
   ];
   if (wearing) actions.splice(0,1,"穿戴中");
@@ -61,8 +61,8 @@ function bagCard({x,count,wearing}) {
 }
 function bagView() {
   const groups = { 道具: [], 家具: [], 寵物服裝: [] };
-  for (const x of S.bag) {
-    if (pendingSales.has(x.uid) || reservedFood.has(x.uid)) continue;
+  for (const x of visibleBag()) {
+    if (pendingSales.has(x.uid) || pendingTools.has(x.uid) || reservedFood.has(x.uid)) continue;
     const info = item(x.id);
     const type =
       info[3] === "家具"

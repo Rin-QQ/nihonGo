@@ -5,7 +5,7 @@ const fs = require("node:fs"),
   http = require("node:http");
 const code = require("./build.cjs");
 const file = process.env.TEST_RUN
-    ? ".local-test-" + crypto.randomUUID() + ".json"
+    ? require("node:path").join(require("node:os").tmpdir(), "nihongo-test-" + crypto.randomUUID() + ".json")
     : ".local.json",
   port = process.env.TEST_RUN ? 3435 : 3434,
   host = "127.0.0.1:" + port;
@@ -90,7 +90,7 @@ if (!saved) {
   fs.writeFileSync(file, JSON.stringify(saved));
 }
 let version = Date.now();
-fs.watch("website", { recursive: true }, (_, f) => {
+if (!process.env.TEST_RUN) fs.watch("website", { recursive: true }, (_, f) => {
   if (/\.(html|css|js)$/.test(f)) version++;
 });
 http
