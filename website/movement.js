@@ -248,14 +248,8 @@ function tick(t) {
         0,
         position + ((dir * dt * S.rules.speed) / 100) * 0.23,
       );
-      camera = position - (heroScreen * innerWidth) / 100;
-      let land = $(".landscape"),
-        road = $(".road"),
-        walker = $(".walker");
+      const walker = $(".walker");
       if (walker) advanceWalk(position - old, 0, walker.clientHeight, dt);
-      if (land) land.style.backgroundPosition = `${-camera * 0.35}px bottom`;
-      if (road) road.style.backgroundPosition = `${-camera}px 0`;
-      if (walker) walker.style.left = heroScreen + "%";
       let hint = $(".travel-hint");
       route.farthest = Math.max(route.farthest || 0,position);
       if (hint && Math.floor(position / 10) !== Math.floor(old / 10)) hint.textContent = routeLabel();
@@ -327,7 +321,7 @@ function tick(t) {
       !S.battle &&
       ["walk", "victory"].includes(encounter)
     ) {
-      heroScreen +=
+      if (walkDirection >= 0) heroScreen +=
         ((facing === "left" ? 62 : 25) - heroScreen) *
         (1 - Math.exp(-dt / 1450));
       camera = position - (heroScreen * innerWidth) / 100;

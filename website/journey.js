@@ -238,7 +238,28 @@ function warpTo(value) {
   render();
 }
 
+// 只記錄本分頁已放棄的試卷。按開始後才換卷，保留通關資格。
+let kanaIntroId = "";
+function kanaIntroKey() {
+  return "nihongo.kanaIntro:" + S.name;
+}
+function showKanaIntro() {
+  if (busy || S.battle) return;
+  if (S.kanaTest && !confirm("回到挑戰說明頁？本次答題進度將放棄，已通過的資格與學習紀錄都會保留。")) return;
+  kanaIntroId = pendingKana[0]?.id || S.kanaTest?.q.id || "done";
+  try { sessionStorage.setItem(kanaIntroKey(),kanaIntroId); } catch {}
+  pendingKana.length = 0;
+  S.kanaTest = null;
+  feedback = "";
+  render();
+}
 function kanaPanel() {
-    let t = S.kanaTest;
-    return `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p class="kana-score">目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${btn("重新挑戰", "kanaStart", {}, !!S.battle)}` : btn(S.kanaPassed || feedback.startsWith("五十音挑戰") ? "重新挑戰" : "開始挑戰", "kanaStart", {}, !!S.battle)}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
+    if (!kanaIntroId) {
+      try { kanaIntroId = sessionStorage.getItem(kanaIntroKey()) || ""; } catch {}
+    }
+    const intro = kanaIntroId && (!S.kanaTest || S.kanaTest.q.id === kanaIntroId);
+    const t = intro ? null : S.kanaTest;
+    const restart = btn("重新挑戰","kanaIntro",{},!!S.battle);
+    const start = btn("開始挑戰","kanaStart",{},!!S.battle);
+    return `<div class="kana-challenge-content"><h1>五十音畢業挑戰</h1><p>${S.kanaPassed ? "已通過，可領養寵物及挑戰 BOSS。" : "共50題，答對45題即可畢業。"}</p><p>${E(!intro && feedback.startsWith("五十音挑戰") ? feedback : "")}</p>${t ? `<h2 class="kana-question"><span class="kana-count">${t.index + 1}/${t.total}</span><span>${E(t.q.text)}</span></h2><p class="kana-score">目前答對 ${t.score} 題</p><div class="choices">${t.q.options.map((answer) => btn(answer, "kanaAnswer", { id: t.q.id, answer })).join("")}</div>${restart}` : !intro && (S.kanaPassed || feedback.startsWith("五十音挑戰")) ? restart : start}<p>假名研習 ${Math.min(46, S.kanaBeforePass ?? S.learned) + S.kanaExtra}/${S.kanaTotal}</p>${t ? "" : kanaReview()}</div>`;
   }

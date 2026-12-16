@@ -123,3 +123,8 @@ arena1 僅涉及 website/app.js、runtime.css、game.html 與 tests/browser.cjs 
 ## 2026-12-16 玩家回饋與步態調整
 
 使用者要求前後走路也要交替抬腳。保留原圖、配件方向與課號。回退基準 48e03d8。步態可單獨還原 stride、layout 及對應測試，交易還原 inventory、bag、shop、battle、app 的交易片段及 Actions、Code 對應區段。教材還原 n5、lessons、learn、journey、movement、preview、app 對應區段與 Village、Deck、GameRules、Actions。改動後端或共用題庫時重新執行 node build.cjs。
+
+
+## 2026-12-16 玩家回報重挑、步態、出場與小屋改名
+
+回退基準 a84f7c2。步態涉及 stride、movement、layout 和測試圖。重挑涉及 journey 與 app 的 kanaIntro。出場涉及 app 的 monsterEntrance 和 runtime.css。小屋名涉及 inventory 和 app 的 nameHouse。各項另對應 game、index 引用版本與 tests/browser.cjs。僅前端。

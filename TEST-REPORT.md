@@ -126,3 +126,8 @@ npm.cmd test、node tests/pages.cjs、git diff --check 通過。題庫逐課檢�
 ## 2026-12-16 玩家回饋與步態調整
 
 本機 npm test、node tests/pages.cjs、node tests/browser.cjs 通過。tests/stride.cjs 取樣兩角色前後方向第 3、9 格腳部像素，另檢查兩側換腳。Chrome 測試涵蓋換角、單買、十份、餵三份後賣一份、滿分預覽和勝利。regression 驗證六組赴約、87 情境、696 題、50/50 結算與選項格式。測試使用隔離資料。walk-0.png 與 walk-1.png 為測試渲染，沒有覆寫遊戲素材。
+
+
+## 2026-12-16 玩家回報重挑、步態、出場與小屋改名
+
+npm test、node tests/pages.cjs、node tests/browser.cjs 通過。Chrome 隔離資料驗證改名、改名後移動、重挑取消與確認、再次開始、小怪回饋和四向腳步。另以本機模擬檢查連改兩次、失敗還原、120 幀停止移動鏡頭不漂移。3434 回應 200 且提供 step5 前端。

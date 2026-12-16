@@ -483,9 +483,17 @@
     }
     return frames.get(key);
   }
+  const warmed = new Set();
+  function warmDirection(hero,row) {
+    const key = hero + "-" + row;
+    if (warmed.has(key)) return;
+    warmed.add(key);
+    const cols = hero ? 6 : 4;
+    for (let col=0;col<cols;col++) heroFrame(key+"-"+col);
+  }
   window.warmHero = hero => {
     heroSheet(hero);
-    for (let row = 0; row < 4; row++) heroFrame([hero,row,0].join("-"));
+    warmDirection(hero, page === "home" ? 0 : facing === "left" ? 3 : 1);
   };
   function animate(t) {
     let w = document.querySelector(".walker,.room-person");
@@ -505,6 +513,10 @@
         sheet = heroSheet(i),
         hd = sheet.complete && sheet.naturalWidth === cols * 560 && sheet.naturalHeight === 3072,
         im = !hd && heroFrame([i, pose.row, pose.col].join("-"));
+      if (!hd) {
+        warmDirection(i,pose.row);
+        if (f && pose.row % 2) warmDirection(i,4-pose.row);
+      }
       if (hd || (im?.complete && im.naturalWidth)) {
         let sp = w.querySelector(".sprite");
         if (!sp) {

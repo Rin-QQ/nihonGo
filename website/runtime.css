@@ -660,3 +660,23 @@ body[data-page="home"] main > .room-bg { inset: 0; }
   .summit-map .summit-card { max-width:320px; }
   .summit-card:nth-child(even) {margin-right:3%;}
 }
+
+.travel .monster-alert {
+  position: absolute;
+  left: 50%;
+  bottom: 93%;
+  transform: translateX(-50%);
+  color: #8a3929;
+  background: #fff0c7;
+  border: 2px solid #975036;
+  border-radius: 50%;
+  padding: .05em .37em;
+  font: bold clamp(20px,3vh,32px)/1.1 Georgia,serif;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .monster-alert { animation: alert-hop .72s ease-in-out infinite; }
+  .encounter:has(.monster-alert) .asset { animation: monster-hop .72s ease-in-out infinite; }
+  @keyframes alert-hop { 35% { translate: 0 -10px; } }
+  @keyframes monster-hop { 30% { translate: 0 -5px; } }
+}

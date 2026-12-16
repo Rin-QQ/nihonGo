@@ -137,7 +137,7 @@ async function act(a, b = {}) {
   }
   if (S.materialVersion && (a === "feed" || (a === "useItem" && S.bag.some(x => x.uid === b.uid && x.id === "food"))))
     return queueFeed(b.index,b.uid);
-  if (a === "sell" || a === "look") return queueLocalAction(a,b);
+  if (a === "sell" || a === "look" || a === "nameHouse") return queueLocalAction(a,b);
   if (a === "buy") {
     queuePurchase(b.id);
     return;
@@ -164,8 +164,10 @@ async function act(a, b = {}) {
       if (["answer", "useItem"].includes(a)) queuedChallenge = { a, b, target:current };
       return;
     }
-    if (savingLesson && encounter === "monster" && a === "start" && !queuedChallenge)
+    if (savingLesson && encounter === "monster" && a === "start" && !queuedChallenge) {
+      monsterEntrance();
       queuedChallenge = { a, b, target: current };
+    }
     return;
   }
   if (a === "flee") return leaveBattle();
@@ -187,7 +189,7 @@ async function act(a, b = {}) {
   busy = true;
   $("#notice").textContent = "";
   document.body.classList.add("syncing");
-  const entrance = a === "bossStart" ? bossEntrance(b.level) : null;
+  const entrance = a === "bossStart" ? bossEntrance(b.level) : a === "start" ? monsterEntrance() : null;
   try {
     if (openingMonster && !(await openingMonster)) return;
     await flushPreviews(a);
@@ -214,6 +216,10 @@ async function act(a, b = {}) {
     }
     if (a === "answer") rememberChecked(S.battle?.q, response.checked);
     S = response;
+    if (a === "kanaStart") {
+      kanaIntroId = "";
+      try { sessionStorage.removeItem(kanaIntroKey()); } catch {}
+    }
     if (a === "kanaAnswer" || a === "kanaStart") pendingKana.length = 0;
     if (a === "learn") pendingLessons.length = 0;
     if (a === "answer") {
@@ -353,6 +359,16 @@ const petIcon = (n, stage = "adult", hat = false) =>
   );
 const product = (i) => asset(i[8] || "item-" + i[0], i[1]);
 const isConsumable = (i) => i[0] === "food" || i[3] === "道具";
+function monsterEntrance() {
+  const target = document.querySelector(".travel .encounter");
+  if (!target) return;
+  const mark = document.createElement("span");
+  mark.className = "monster-alert";
+  mark.setAttribute("aria-hidden","true");
+  mark.textContent = "!";
+  target.append(mark);
+  return mark;
+}
 function bossEntrance(level) {
   const boss = bosses.find(row => row[0] === level);
   if (!boss) return;
@@ -653,6 +669,7 @@ document.addEventListener("click", async (e) => {
   }
   if (b.hasAttribute("data-name-house") || b.hasAttribute("data-name-pet")) {
     let name = prompt("請輸入名稱（最多20字）");
+    if (b.hasAttribute("data-name-house")) b.blur();
     if (name?.trim())
       act(b.hasAttribute("data-name-house") ? "nameHouse" : "namePet", {
         name,
@@ -663,14 +680,7 @@ document.addEventListener("click", async (e) => {
   if (b.dataset.action) {
     let a = b.dataset.action;
     if (a === "learn" && e.detail > 1) return;
-    if (
-      a === "kanaStart" &&
-      S.kanaTest &&
-      !confirm(
-        "要從第 1 題重新挑戰嗎？這次的答題進度和分數會清除，已通過的資格與學習紀錄都會保留。",
-      )
-    )
-      return;
+    if (a === "kanaIntro") return showKanaIntro();
     if (a === "logout") {
       if (busy) return;
       const effect = showPassage(true);

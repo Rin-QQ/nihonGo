@@ -117,3 +117,8 @@ apps-script/Village.gs 管理自編情境、角色分配與舊課號對照。網
 ## 2026-12-16 玩家回饋與步態調整
 
 stridePose 以半步選幀，drawStride 只在下肢區域翻面。queueLocalAction 預留售出 UID，伺服器核准才改餘額。preparePractice 在 N5 新課首戰限四個詞的雙向題，後續按同課輪替。rememberMeeting 在完成對話時記下赴約情境，定位離開時取消。保留伺服器判分。
+
+
+## 2026-12-16 玩家回報重挑、步態、出場與小屋改名
+
+showKanaIntro 在本分頁記住放棄的試卷，下一次 kanaStart 才向伺服器換卷。monsterEntrance 不額外延遲已備妥的題目。showHouseName 只更新標題，沿用交易佇列保存，忽略較舊回覆。drawStride 每幀只畫完整原圖。

@@ -132,6 +132,15 @@ async function test() {
   await page.waitForFunction(() => window.gameVerified);
   await checkIdleHero();
   await require("./stride.cjs")(page);
+  await page.evaluate(()=>localStorage.delay="900");
+  page.once("dialog",d=>d.accept("腳步小屋"));
+  await click("[data-name-house]");
+  assert.equal(await page.locator(".room-title").innerText(),"腳步小屋");
+  assert.ok(await page.evaluate(()=>pendingHouse && !busy));
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  await page.waitForFunction(()=>!pendingHouse);
+  assert.equal(await page.evaluate(()=>S.houseName),"腳步小屋");
+  console.log("PASS instant house name");
   await page.keyboard.down("ArrowRight");
   await page.keyboard.down("ArrowDown");
   await page.waitForFunction(() =>
@@ -486,9 +495,13 @@ async function test() {
   await page.evaluate(()=>localStorage.removeItem("delay"));
   console.log("PASS kana advance without network");
   page.once("dialog", (d) => d.dismiss());
-  await click("[data-action=kanaStart]");
+  await click("[data-action=kanaIntro]");
   assert.equal(await page.locator(".kana-count").innerText(), "2/50");
   page.once("dialog", (d) => d.accept());
+  await click("[data-action=kanaIntro]");
+  assert.equal(await page.locator(".kana-count").count(),0);
+  assert.equal(await page.locator("[data-action=kanaStart]").innerText(),"開始挑戰");
+  assert.equal(requests.length,kanaCalls);
   await click("[data-action=kanaStart]");
   await page.waitForFunction(
     () => document.querySelector(".kana-count")?.textContent === "1/50",
@@ -893,7 +906,12 @@ async function test() {
   }
   await click("[data-action=flee]");
   await revisitMonster();
+  await page.evaluate(()=>localStorage.delay="650");
   await click("[data-action=start]");
+  await page.waitForSelector(".monster-alert");
+  await page.evaluate(()=>localStorage.removeItem("delay"));
+  await page.waitForSelector(".monster-alert",{state:"detached"});
+  console.log("PASS monster alert");
   await page.waitForSelector("[data-action=answer]");
   const beforeAnswers = requests.filter(a => a === "answer").length;
   const initialCoins = await page.evaluate(() => S.coins);

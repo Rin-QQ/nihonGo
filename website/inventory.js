@@ -1,8 +1,26 @@
 // 背包交易依序提交。飼料以 UID 預留，交易成功前不改玩家的正式數值。
 const reservedFood = new Map(), pendingSales = new Set();
-let pendingLook = null;
+let pendingLook = null, pendingHouse = null;
+function showHouseName(name) {
+  S.houseName = name;
+  const title = document.querySelector(".room-title");
+  if (title) title.textContent = name || "我的小屋";
+}
 function queueLocalAction(action, data) {
   if (busy) return;
+  if (action === "nameHouse") {
+    data.name = data.name.trim();
+    if (!data.name || data.name.length > 20) {
+      $("#notice").textContent = "名稱須為1–20字";
+      return;
+    }
+    $("#notice").textContent = "";
+    if (!pendingHouse) confirmedHouse = S.houseName;
+    pendingHouse = data;
+    showHouseName(data.name);
+    enqueueInventory({action,data});
+    return;
+  }
   if (action === "look") {
     if (!pendingLook) confirmedLook = S.look;
     pendingLook = data;
@@ -17,18 +35,25 @@ function queueLocalAction(action, data) {
   enqueueInventory({action,data});
   render();
 }
-let confirmedLook;
+let confirmedLook, confirmedHouse;
 async function settleLocalAction({action,data}) {
   if (action === "look" && pendingLook !== data) return;
+  if (action === "nameHouse" && pendingHouse !== data) return;
   let result;
   try {
     result = await cloudApi(action,{...data,compact:true});
     if (action === "look") confirmedLook = result.look;
   } catch (err) {
     try { result = await cloudApi("state"); } catch {}
-    $("#notice").textContent = err.message;
+    if (action !== "nameHouse" || pendingHouse === data) $("#notice").textContent = err.message;
   }
-  if (action === "look") {
+  if (action === "nameHouse") {
+    if (result) confirmedHouse = result.houseName;
+    if (pendingHouse === data) {
+      pendingHouse = null;
+      showHouseName(confirmedHouse);
+    }
+  } else if (action === "look") {
     if (pendingLook !== data) return;
     pendingLook = null;
     S.look = result?.look || confirmedLook;
@@ -43,7 +68,7 @@ async function settleLocalAction({action,data}) {
 }
 let inventoryTail = Promise.resolve(), lastFeedBatch;
 function inventoryPending() {
-  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook);
+  return !!(shopOrders.length || reservedFood.size || pendingSales.size || pendingLook || pendingHouse);
 }
 function previewFeeds(index) {
   let n = S.pets[index].feeds;
